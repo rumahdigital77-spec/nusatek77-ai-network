@@ -1,0 +1,88 @@
+import { neon } from "@neondatabase/serverless";
+import { timingSafeEqual } from "node:crypto";
+
+const AGENTS = [
+  ["ai-director","AI Director","Koordinasi instruksi Owner dan pembagian tugas"],
+  ["executive-analyst","AI Executive Analyst","Laporan eksekutif dan KPI"],
+  ["researcher","AI Researcher","Riset pasar dan kompetitor"],
+  ["business-analyst","AI Business Analyst","Kelayakan usaha dan risiko"],
+  ["finance","AI Finance","Anggaran dan analisis keuangan"],
+  ["developer","AI Developer","Audit kode dan pengembangan aplikasi"],
+  ["marketing","AI Marketing","Strategi pemasaran dan draf konten"],
+  ["sales","AI Sales","Penjualan dan pengelolaan prospek"],
+  ["operations","AI Operations","Operasional dan SOP"],
+  ["data-manager","AI Data Manager","Dokumentasi dan integritas data"],
+  ["auditor","AI Auditor","Pemeriksaan hasil dan kepatuhan"],
+  ["security","AI Security","Pemeriksaan keamanan dan akses"]
+];
+
+function authorized(req) {
+  const expected = process.env.NUSATEK_OWNER_TOKEN || "";
+  const supplied = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  if (!expected || !supplied) return false;
+  const a = Buffer.from(expected), b = Buffer.from(supplied);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function agentOutput(slug, instruction) {
+  const task = String(instruction || "").trim().slice(0, 4000);
+  const guidance = {
+    "ai-director": "Rencana: pecah instruksi menjadi sasaran terukur, tugaskan spesialis, minta bukti, minta AI Auditor memeriksa, lalu ajukan keputusan berisiko kepada Owner.",
+    "executive-analyst": "Kerangka laporan: ringkasan eksekutif, KPI dan periode, perubahan terhadap baseline, penyebab, risiko, rekomendasi, pemilik tindakan, tenggat. Data numerik belum tersedia; jangan mengarang angka.",
+    "researcher": "Kerangka riset: definisikan pertanyaan, wilayah dan periode, kumpulkan sumber primer, bandingkan alternatif, catat tanggal dan keterbatasan. Riset web eksternal belum dijalankan dalam mode Rp0.",
+    "business-analyst": "Kerangka kelayakan: pelanggan sasaran, masalah, proposisi nilai, model pendapatan, biaya tetap/variabel, modal, risiko, dan skenario. Angka wajib berasal dari data Owner.",
+    "finance": "Kerangka keuangan: saldo awal, pemasukan, biaya, arus kas, kewajiban, proyeksi, asumsi, dan rekonsiliasi. Tidak ada data keuangan yang diakses.",
+    "developer": "Rencana teknis: reproduksi masalah, akar sebab, perubahan terkecil, tes, tinjau keamanan, preview, persetujuan Owner sebelum rilis produksi.",
+    "marketing": "Kerangka pemasaran: audiens, tujuan, pesan utama, bukti klaim, kanal, CTA, jadwal, metrik. Hasil hanya draf; tidak dipublikasikan.",
+    "sales": "Kerangka penjualan: segmentasi prospek, kebutuhan, kualifikasi, nilai penawaran, tindak lanjut, dan status CRM. Tidak menghubungi prospek.",
+    "operations": "Kerangka operasional: proses saat ini, pemilik, input/output, SLA, kontrol kualitas, pengecualian, eskalasi, dan versi SOP.",
+    "data-manager": "Rencana data: inventaris sumber, klasifikasi, pemilik, kualitas, retensi, akses minimum, backup, dan aturan perubahan. Tidak membaca data bisnis.",
+    "auditor": "Checklist audit: otorisasi, kelengkapan bukti, konsistensi, pemisahan tugas, risiko, pengecualian, dan tindak lanjut. Kesimpulan final memerlukan bukti.",
+    "security": "Checklist keamanan: autentikasi, otorisasi server-side, secret management, validasi input, rate limit, audit trail, backup, dan respons insiden. Tidak melakukan pemindaian eksternal."
+  };
+  return ["MODE GRATIS — EKSEKUSI BERBASIS ATURAN (BUKAN LLM).","Instruksi: " + task,guidance[slug] || "Susun langkah kerja, bukti, risiko, dan kriteria selesai.","Batasan: tidak memakai GPT/Gemini/Claude, tidak mengakses sistem eksternal, tidak mengirim pesan, tidak membelanjakan uang, dan tidak mengubah data produksi."].join("\n\n");
+}
+
+export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  if (req.method !== "GET" && req.method !== "POST") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "Method not allowed" }); }
+  if (!authorized(req)) return res.status(401).json({ error: "Owner authorization required" });
+  if (!process.env.DATABASE_URL) return res.status(503).json({ error: "Neon DATABASE_URL is not configured" });
+  try {
+    const sql = neon(process.env.DATABASE_URL);
+    const [control] = await sql`SELECT emergency_stop FROM system_control WHERE id = 1`;
+    if (req.method === "GET") {
+      const agents = await sql`SELECT slug, name, description, enabled FROM agent_registry ORDER BY ordinal`;
+      const tasks = await sql`SELECT id, agent_slug, instruction, status, result, created_at, updated_at FROM agent_tasks ORDER BY created_at DESC LIMIT 50`;
+      return res.status(200).json({ mode: "free-rule-based", emergencyStop: !!control?.emergency_stop, agents, tasks });
+    }
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
+    if (body.action === "stop" || body.action === "resume") {
+      await sql`UPDATE system_control SET emergency_stop = ${body.action === "stop"}, updated_at = now() WHERE id = 1`;
+      await sql`INSERT INTO agent_audit_events(actor, action, detail) VALUES ('owner', ${"emergency-" + body.action}, 'Owner mengubah Emergency Stop')`;
+      return res.status(200).json({ ok: true, emergencyStop: body.action === "stop" });
+    }
+    if (body.action === "enqueue") {
+      if (control?.emergency_stop) return res.status(423).json({ error: "Emergency Stop is active" });
+      const agent = AGENTS.find((item) => item[0] === body.agentSlug), instruction = String(body.instruction || "").trim();
+      if (!agent || !instruction || instruction.length > 4000) return res.status(400).json({ error: "Valid agentSlug and instruction (1-4000 chars) are required" });
+      const [task] = await sql`INSERT INTO agent_tasks(agent_slug, instruction, status) VALUES (${agent[0]}, ${instruction}, 'queued') RETURNING id, agent_slug, instruction, status, created_at`;
+      await sql`INSERT INTO agent_audit_events(actor, action, detail) VALUES ('owner', 'task-enqueued', ${"Tugas dibuat untuk " + agent[1]})`;
+      return res.status(201).json({ task });
+    }
+    if (body.action === "run") {
+      if (control?.emergency_stop) return res.status(423).json({ error: "Emergency Stop is active" });
+      const [task] = await sql`SELECT id, agent_slug, instruction FROM agent_tasks WHERE id = ${String(body.taskId || "")} AND status = 'queued' FOR UPDATE`;
+      if (!task) return res.status(404).json({ error: "Queued task not found" });
+      const result = agentOutput(task.agent_slug, task.instruction);
+      const [updated] = await sql`UPDATE agent_tasks SET status = 'completed', result = ${result}, updated_at = now() WHERE id = ${task.id} RETURNING id, agent_slug, status, result, updated_at`;
+      await sql`INSERT INTO agent_audit_events(actor, action, detail) VALUES (${task.agent_slug}, 'task-completed-rule-mode', ${"Tugas " + task.id + " diselesaikan dengan template aturan"})`;
+      return res.status(200).json({ task: updated });
+    }
+    return res.status(400).json({ error: "Action must be enqueue, run, stop, or resume" });
+  } catch (error) {
+    console.error("NUSATEK free-agent API failure", error?.message || "unknown");
+    return res.status(500).json({ error: "Internal service error. Check server logs." });
+  }
+}
