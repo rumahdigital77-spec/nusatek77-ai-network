@@ -18,7 +18,8 @@ const AGENTS = [
 
 function authorized(req) {
   const expected = process.env.NUSATEK_OWNER_TOKEN || "";
-  const supplied = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  const auth = req.headers.authorization || "";
+  const supplied = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   if (!expected || !supplied) return false;
   const a = Buffer.from(expected), b = Buffer.from(supplied);
   return a.length === b.length && timingSafeEqual(a, b);
