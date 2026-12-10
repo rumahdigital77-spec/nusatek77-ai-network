@@ -16,7 +16,7 @@ Pusat kendali multi-agent untuk unit bisnis NUSATEK 77. Owner adalah administrat
 - Repository dan project ini terpisah dari KMS dan KonsiKu.
 
 ## Struktur
-- `index.html`: Owner Control Center.
+- `index.html`: Owner Control Center.\n- `free-agent.html`: panel Owner untuk antrekan tugas, melihat hasil, dan Emergency Stop mode gratis.
 - `api/free-agents.js`: API Free Agent Mode dengan token Owner.
 - `db/migrations/001_free_agent_mode.sql`: tabel registry, task queue, kontrol Emergency Stop, audit.
 - `docs/free-agent-mode.md`: prasyarat aktivasi dan pengujian.
