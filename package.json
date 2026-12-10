@@ -1,0 +1,8 @@
+{
+  "name": "nusatek77-ai-network",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "NUSATEK 77 AI Network — Owner Control Center and protected Free Agent Mode API",
+  "dependencies": { "@neondatabase/serverless": "^1.0.2" }
+}
