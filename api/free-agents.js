@@ -56,7 +56,8 @@ export default async function handler(req, res) {
     if (req.method === "GET") {
       const agents = await sql`SELECT slug, name, description, enabled FROM agent_registry ORDER BY ordinal`;
       const tasks = await sql`SELECT id, agent_slug, instruction, status, result, created_at, updated_at FROM agent_tasks ORDER BY created_at DESC LIMIT 50`;
-      return res.status(200).json({ mode: "free-rule-based", emergencyStop: !!control?.emergency_stop, agents, tasks });
+      const audit = await sql`SELECT id, actor, action, detail, created_at FROM agent_audit_events ORDER BY created_at DESC LIMIT 50`;
+      return res.status(200).json({ mode: "free-rule-based", emergencyStop: !!control?.emergency_stop, agents, tasks, audit });
     }
     const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
     if (body.action === "stop" || body.action === "resume") {
@@ -74,10 +75,15 @@ export default async function handler(req, res) {
     }
     if (body.action === "run") {
       if (control?.emergency_stop) return res.status(423).json({ error: "Emergency Stop is active" });
-      const [task] = await sql`SELECT id, agent_slug, instruction FROM agent_tasks WHERE id = ${String(body.taskId || "")} AND status = 'queued' FOR UPDATE`;
+      const [task] = await sql`SELECT id, agent_slug, instruction FROM agent_tasks WHERE id = ${String(body.taskId || "")} AND status = 'queued'`;
       if (!task) return res.status(404).json({ error: "Queued task not found" });
       const result = agentOutput(task.agent_slug, task.instruction);
-      const [updated] = await sql`UPDATE agent_tasks SET status = 'completed', result = ${result}, updated_at = now() WHERE id = ${task.id} RETURNING id, agent_slug, status, result, updated_at`;
+      const [updated] = await sql`UPDATE agent_tasks SET status = 'completed', result = ${result}, updated_at = now() WHERE id = ${task.id} AND status = 'queued' AND EXISTS (SELECT 1 FROM system_control WHERE id = 1 AND emergency_stop = false) RETURNING id, agent_slug, status, result, updated_at`;
+      if (!updated) {
+        const [latestControl] = await sql`SELECT emergency_stop FROM system_control WHERE id = 1`;
+        if (latestControl?.emergency_stop) return res.status(423).json({ error: "Emergency Stop is active" });
+        return res.status(409).json({ error: "Task was already processed; refresh the task list" });
+      }
       await sql`INSERT INTO agent_audit_events(actor, action, detail) VALUES (${task.agent_slug}, 'task-completed-rule-mode', ${"Tugas " + task.id + " diselesaikan dengan template aturan"})`;
       return res.status(200).json({ task: updated });
     }
