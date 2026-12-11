@@ -49,7 +49,9 @@ async function modelCall(system, prompt, maxTokens = 700) {
       model: MODEL,
       messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
       temperature: 0.2,
-      max_tokens: Math.min(Number(maxTokens) || 700, 900),
+      max_completion_tokens: Math.max(256, Math.min(Number(maxTokens) || 700, 1200)),
+      reasoning_effort: "low",
+      include_reasoning: false,
       stream: false
     }),
     signal: AbortSignal.timeout(25000)
@@ -66,7 +68,12 @@ async function modelCall(system, prompt, maxTokens = 700) {
     throw e;
   }
   const answer = messageText(data?.choices?.[0]?.message).trim();
-  if (!answer) { const e = new Error("Model Groq mengembalikan jawaban kosong."); e.statusCode = 502; throw e; }
+  if (!answer) {
+    const finish = data?.choices?.[0]?.finish_reason || "unknown";
+    const used = data?.usage?.completion_tokens;
+    const detail = "Groq tidak menghasilkan teks akhir (finish_reason=" + finish + (Number.isFinite(used) ? ", completion_tokens=" + used : "") + "). Coba ulang; jika berulang, periksa kuota dan respons model.";
+    const e = new Error(detail); e.statusCode = 502; throw e;
+  }
   return answer;
 }
 function parsePlan(raw) {
@@ -265,7 +272,7 @@ export default async function handler(req,res) {
  if(body.action==="agent-health-check"){
   const agents=await agentHealth(sql);const [dbCheck]=await sql`SELECT now() AS checked_at`;
   let model={status:"unavailable",message:"Model belum berhasil diuji."};
-  try{await modelCall("Balas hanya dengan kata OK.","Tes koneksi internal NUSATEK 77. Balas OK.",8);model={status:"connected",message:"Groq API berhasil memberi respons."};}
+  try{await modelCall("Balas hanya dengan kata OK.","Tes koneksi internal NUSATEK 77. Balas OK.",128);model={status:"connected",message:"Groq API berhasil memberi respons."};}
   catch(e){model={status:"error",message:String(e?.message||"Model tidak tersedia").slice(0,300)};}
   return res.status(200).json({checkedAt:dbCheck.checked_at,database:"connected",model,agents,note:"Status agen berasal dari eksekusi terakhir yang tercatat. Tes model memeriksa jalur AI bersama, bukan menjalankan 12 tugas terpisah."});
  }
