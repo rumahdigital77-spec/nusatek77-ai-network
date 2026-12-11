@@ -2,7 +2,7 @@
 import { neon } from "@neondatabase/serverless";
 import { authorized } from "../lib/owner-auth.js";
 
-const MODEL = "openai/gpt-oss-20b";
+const MODEL = "Free AI Failover (Groq → Gemini → OpenRouter)";
 const AGENTS = [
   ["ai-director","AI Director","Perencanaan dan sintesis"],
   ["executive-analyst","AI Executive Analyst","Laporan eksekutif dan KPI"],
@@ -28,45 +28,75 @@ function messageText(message) {
   if (Array.isArray(message?.content)) return message.content.map(p => typeof p === "string" ? p : (p?.text || "")).join("\n");
   return "";
 }
-async function modelCall(system, prompt, maxTokens = 700) {
-  const apiKey = process.env.GROQ_API_KEY || "";
-  if (!apiKey) {
-    const e = new Error("AI belum diaktifkan: tambahkan GROQ_API_KEY dari akun Groq Free ke Vercel Environment Variables (Preview). Jangan upgrade ke Developer dan jangan tambahkan metode pembayaran.");
-    e.statusCode = 503; throw e;
-  }
-  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+async function requestOpenAICompatible({ name, url, apiKey, model, system, prompt, maxTokens, extraHeaders = {} }) {
+  const response = await fetch(url, {
     method: "POST",
-    headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
+    headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", ...extraHeaders },
     body: JSON.stringify({
-      model: MODEL,
+      model,
       messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
       temperature: 0.2,
-      max_completion_tokens: Math.max(256, Math.min(Number(maxTokens) || 700, 1200)),
-      reasoning_effort: "low",
-      include_reasoning: false,
+      max_tokens: Math.max(256, Math.min(Number(maxTokens) || 700, 1200)),
       stream: false
     }),
     signal: AbortSignal.timeout(25000)
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const detail = response.status === 429
-      ? "Batas gratis Groq tercapai. Tunggu hingga kuota pulih; sistem tidak akan beralih ke layanan berbayar."
-      : response.status === 401 || response.status === 403
-        ? "Groq menolak API key atau akses Free Tier. Periksa key di Vercel Preview; jangan upgrade atau menambahkan metode pembayaran."
-        : "Groq API gagal merespons (" + response.status + ").";
-    const e = new Error(detail);
-    e.statusCode = response.status === 429 ? 429 : response.status === 401 ? 401 : response.status === 403 ? 403 : 502;
-    throw e;
-  }
+  if (!response.ok) throw new Error(name + " HTTP " + response.status + ": " + String(data?.error?.message || data?.message || "provider tidak tersedia").slice(0, 180));
   const answer = messageText(data?.choices?.[0]?.message).trim();
-  if (!answer) {
-    const finish = data?.choices?.[0]?.finish_reason || "unknown";
-    const used = data?.usage?.completion_tokens;
-    const detail = "Groq tidak menghasilkan teks akhir (finish_reason=" + finish + (Number.isFinite(used) ? ", completion_tokens=" + used : "") + "). Coba ulang; jika berulang, periksa kuota dan respons model.";
-    const e = new Error(detail); e.statusCode = 502; throw e;
-  }
+  if (!answer) throw new Error(name + " tidak menghasilkan teks akhir.");
   return answer;
+}
+async function requestGemini({ apiKey, system, prompt, maxTokens }) {
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+    method: "POST",
+    headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: Math.max(256, Math.min(Number(maxTokens) || 700, 1200)) }
+    }),
+    signal: AbortSignal.timeout(25000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error("Gemini HTTP " + response.status + ": " + String(data?.error?.message || "provider tidak tersedia").slice(0, 180));
+  const answer = (data?.candidates?.[0]?.content?.parts || []).map(p => p?.text || "").join("\n").trim();
+  if (!answer) throw new Error("Gemini tidak menghasilkan teks akhir.");
+  return answer;
+}
+async function modelCall(system, prompt, maxTokens = 700) {
+  const providers = [];
+  if (process.env.GROQ_API_KEY) providers.push({
+    name: "Groq Free",
+    call: () => requestOpenAICompatible({ name: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", apiKey: process.env.GROQ_API_KEY, model: "openai/gpt-oss-20b", system, prompt, maxTokens })
+  });
+  if (process.env.GEMINI_API_KEY) providers.push({
+    name: "Google Gemini Free",
+    call: () => requestGemini({ apiKey: process.env.GEMINI_API_KEY, system, prompt, maxTokens })
+  });
+  if (process.env.OPENROUTER_API_KEY) providers.push({
+    name: "OpenRouter Free",
+    call: () => requestOpenAICompatible({ name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", apiKey: process.env.OPENROUTER_API_KEY, model: "openrouter/free", system, prompt, maxTokens, extraHeaders: { "HTTP-Referer": "https://nusatek77.vercel.app", "X-Title": "NUSATEK 77 AI Command Center" } })
+  });
+  if (!providers.length) {
+    const e = new Error("Belum ada API key AI. Tambahkan minimal satu dari GROQ_API_KEY, GEMINI_API_KEY, atau OPENROUTER_API_KEY di Vercel Environment Variables.");
+    e.statusCode = 503; throw e;
+  }
+  const failures = [];
+  for (const provider of providers) {
+    try {
+      const answer = await provider.call();
+      console.info("[NUSATEK AI] Provider aktif:", provider.name);
+      return answer;
+    } catch (err) {
+      const detail = String(err?.message || "provider gagal").slice(0, 220);
+      failures.push(provider.name + ": " + detail);
+      console.warn("[NUSATEK AI] Failover:", provider.name, detail);
+    }
+  }
+  const e = new Error("Semua provider AI gratis sedang tidak tersedia atau kuotanya habis. " + failures.join(" | "));
+  e.statusCode = failures.some(x => /HTTP 429/.test(x)) ? 429 : 503;
+  throw e;
 }
 function parsePlan(raw) {
   const clean = raw.replace(/\x60{3}(?:json)?/gi, "").trim();
@@ -273,7 +303,7 @@ export default async function handler(req,res) {
  if(body.action==="agent-health-check"){
   const agents=await agentHealth(sql);const [dbCheck]=await sql`SELECT now() AS checked_at`;
   let model={status:"unavailable",message:"Model belum berhasil diuji."};
-  try{await modelCall("Balas hanya dengan kata OK.","Tes koneksi internal NUSATEK 77. Balas OK.",128);model={status:"connected",message:"Groq API berhasil memberi respons."};}
+  try{await modelCall("Balas hanya dengan kata OK.","Tes koneksi internal NUSATEK 77. Balas OK.",128);model={status:"connected",message:"AI berhasil merespons melalui jalur provider gratis otomatis."};}
   catch(e){model={status:"error",message:String(e?.message||"Model tidak tersedia").slice(0,300)};}
   return res.status(200).json({checkedAt:dbCheck.checked_at,database:"connected",model,agents,note:"Status agen berasal dari eksekusi terakhir yang tercatat. Tes model memeriksa jalur AI bersama, bukan menjalankan 12 tugas terpisah."});
  }
