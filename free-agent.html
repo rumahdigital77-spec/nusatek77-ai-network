@@ -22,11 +22,11 @@ a{color:var(--teal)}.notice{border-left:4px solid var(--amber);padding:9px 12px;
 </head>
 <body><main>
 <div class="top"><div><h1>NUSATEK 77 · Free Agent Mode</h1><div class="muted">Otorisasi Owner dan status 12 agen</div></div><a href="/">Kembali ke Owner Control Center</a></div>
-<div class="notice"><b>Catatan penting:</b> Panel ini menyiapkan registry Neon dan antrean Free Agent Mode berbasis aturan. Untuk eksekusi AI Director, gunakan Owner Control Center setelah menghubungkan token. Model gratis yang digunakan hanya aktif selama periode promosi; setelah periode berakhir, sistem berhenti dan tidak beralih ke model berbayar.</div>
+<div class="notice"><b>Catatan penting:</b> Panel ini menyiapkan registry Neon dan antrean Free Agent Mode berbasis aturan. Untuk eksekusi AI Director, gunakan Owner Control Center setelah menghubungkan token. AI Director memakai Groq Free Tier setelah Owner memasang GROQ_API_KEY di Vercel Preview. Tetap pada Free Tier; jangan upgrade atau menambahkan metode pembayaran. Jika kuota habis, tugas berhenti tanpa fallback berbayar.</div>
 <div class="card">
 <h2>Otorisasi Owner</h2>
-<div class="field"><label for="token">Token Owner (hanya disimpan sementara di halaman ini)</label><input id="token" type="password" autocomplete="off" placeholder="Masukkan NUSATEK_OWNER_TOKEN"></div>
-<div class="row"><button class="primary" id="connect">Hubungkan & periksa status</button><button id="clear">Hapus token dari halaman</button><span id="state" class="status">Belum terhubung</span></div><div id="message" role="status"></div>
+<div class="field"><label for="token">Token Owner (disimpan sementara pada sesi tab ini)</label><input id="token" type="password" autocomplete="off" placeholder="Masukkan NUSATEK_OWNER_TOKEN"></div>
+<div class="row"><button class="primary" id="connect">Hubungkan & periksa status</button><button id="clear">Hapus token dari sesi tab</button><span id="state" class="status">Belum terhubung</span></div><div id="message" role="status"></div>
 </div>
 <div class="grid">
 <section class="card"><h2>12 agen terdaftar</h2><div id="agents" class="agentgrid"><div class="muted">Hubungkan untuk memuat registry dari Neon.</div></div></section>
