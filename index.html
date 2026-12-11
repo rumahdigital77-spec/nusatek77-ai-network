@@ -383,7 +383,8 @@ function draw(){$("title").textContent=V[cur][0];$("subt").textContent=V[cur][1]
 function show(k){cur=k;draw();location.hash=k;window.scrollTo(0,0)}
 document.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act;
 if(a==="go")return show(b.dataset.v);
-if(a==="agent-health")return refreshAgentHealth();\nif(a==="refresh-skill-reports")return refreshSkillReports();
+if(a==="agent-health")return refreshAgentHealth();
+if(a==="refresh-skill-reports")return refreshSkillReports();
 if(a==="chip"){cmd=b.dataset.t+". Sertakan ringkasan, risiko, dan rekomendasi.";sent=false;return draw()}
 if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");return startDirectorRun(cmd,selectedDocumentIds)}
 if(a==="load-run")return loadDirectorRun(b.dataset.id);
