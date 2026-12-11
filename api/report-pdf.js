@@ -2,7 +2,7 @@ import { neon } from "@neondatabase/serverless";
 import PDFDocument from "pdfkit";
 import { authorized } from "../lib/owner-auth.js";
 
-function makePdf(run, steps) {
+function makePdf(run, steps, sourceDocs) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", margins: { top: 54, bottom: 58, left: 52, right: 52 }, bufferPages: true, info: {
       Title: "Laporan AI Director NUSATEK 77 - Run #" + run.id,
@@ -34,6 +34,14 @@ function makePdf(run, steps) {
       doc.font("Helvetica-Bold").fontSize(9).fillColor("#111827").text((index + 1) + ". " + step.agent_name, { continued: true });
       doc.font("Helvetica").fontSize(9).fillColor("#526174").text("  —  " + step.status);
     });
+    if (sourceDocs.length) {
+      doc.moveDown(0.7);
+      doc.font("Helvetica-Bold").fontSize(10).fillColor("#123b49").text("DOKUMEN SUMBER");
+      doc.moveDown(0.2);
+      sourceDocs.forEach((item, index) => {
+        doc.font("Helvetica").fontSize(9).fillColor("#111827").text((index + 1) + ". " + item.file_name + " (" + item.file_ext.toUpperCase() + ")");
+      });
+    }
     doc.moveDown(0.8);
     doc.font("Helvetica-Bold").fontSize(10).fillColor("#123b49").text("HASIL ANALISIS");
     doc.moveDown(0.3);
@@ -67,7 +75,7 @@ export default async function handler(req, res) {
 
   try {
     const sql = neon(process.env.DATABASE_URL);
-    const [run] = await sql`SELECT id,instruction,status,model_id,report,created_at
+    const [run] = await sql`SELECT id,instruction,status,model_id,report,source_document_ids,created_at
       FROM director_runs WHERE id=${id}`;
     if (!run) return res.status(404).json({ error: "Laporan tidak ditemukan." });
     if (run.status !== "completed" || !run.report) {
@@ -75,7 +83,12 @@ export default async function handler(req, res) {
     }
     const steps = await sql`SELECT a.name AS agent_name,s.status FROM director_run_steps s
       JOIN agent_registry a ON a.slug=s.agent_slug WHERE s.run_id=${id} ORDER BY s.id`;
-    const pdf = await makePdf(run, steps);
+    const sourceDocs = [];
+    for (const docId of (Array.isArray(run.source_document_ids) ? run.source_document_ids : [])) {
+      const [doc] = await sql`SELECT file_name,file_ext FROM knowledge_documents WHERE id=${String(docId)}`;
+      if (doc) sourceDocs.push(doc);
+    }
+    const pdf = await makePdf(run, steps, sourceDocs);
     const filename = "NUSATEK77-Laporan-Run-" + id + ".pdf";
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Length", String(pdf.length));
