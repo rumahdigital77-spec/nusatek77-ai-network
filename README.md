@@ -1,35 +1,45 @@
 # NUSATEK 77 AI NETWORK
 
-Owner Control Center NUSATEK 77. Repository ini menggunakan Vercel Functions + Neon PostgreSQL; Supabase tidak digunakan.
+Pusat kendali multi-agent NUSATEK 77. Owner adalah administrator dan pemegang persetujuan tindakan penting.
 
-## Status implementasi
-- Frontend: HTML statis yang mempertahankan navigasi dan desain Control Center.
-- Backend: Vercel Functions di `/api/status` dan `/api/director`.
-- Database: Neon PostgreSQL melalui environment integration Vercel.
-- AI Director: Groq Chat Completions; respons kosong dan kegagalan provider ditangani sebagai error, bukan dianggap sukses.
-- Audit dan task: tabel `n77_tasks`, `n77_audit_logs`, dan `n77_system_state` dibuat otomatis saat API memeriksa database.
-- PWA: service worker tidak lagi meminta file ikon yang tidak tersedia dan tidak mengubah respons API menjadi HTML offline.
+## Status implementasi pada branch Preview
+- Owner Control Center mempertahankan desain utama. Dashboard lama masih memuat sebagian angka contoh dan belum boleh dipakai sebagai laporan keuangan aktual.
+- Neon PostgreSQL menyimpan registry 12 agen, task Free Agent Mode, kontrol Emergency Stop, audit, run AI Director, penugasan, hasil, dan pesan antaragen.
+- `/api/director` menjalankan AI Director: merencanakan delegasi, menjalankan peran agen terpilih melalui model bersama, menyatukan hasil, dan menyimpan laporan di Neon.
+- Dua belas agen adalah 12 peran spesialis yang memakai satu model bersama, bukan 12 langganan/model terpisah.
+- Owner token diwajibkan pada server. Token browser hanya disimpan di sessionStorage untuk sesi tab.
+- Perubahan ini berada di branch Preview; Production/main belum diubah.
 
-## Environment variables wajib
-Atur pada Vercel **Production dan Preview**:
-- `DATABASE_URL` atau `POSTGRES_URL` (sudah disediakan oleh integrasi Neon).
-- `NUSATEK_OWNER_TOKEN` — token rahasia Owner, simpan sebagai Sensitive.
-- `GROQ_API_KEY` — API key Groq, simpan sebagai Sensitive.
-- Opsional: `GROQ_MODEL` (default `openai/gpt-oss-20b`).
+## Model dan biaya
+- Model Preview: `openai/gpt-oss-20b` melalui Groq API.
+- Runtime memerlukan `GROQ_API_KEY` yang disimpan sebagai environment variable server-side di Vercel Preview.
+- Gunakan Groq Free Tier saja. Jangan upgrade ke Developer/PayGo dan jangan tambahkan metode pembayaran.
+- Batas kuota berlaku; jika key atau kuota tidak tersedia, run berhenti. Tidak ada fallback ke model berbayar.
+- Groq menyatakan inference tidak disimpan secara default; log sementara untuk reliabilitas/penyalahgunaan dapat disimpan hingga 30 hari. Owner dapat mengaktifkan Zero Data Retention pada Data Controls. Jangan kirim password, token, atau data pribadi sensitif.
+- Model yang sama dipakai oleh semua peran agen; bukan 12 model terpisah.
 
-Jangan menaruh token atau API key di HTML, GitHub, atau chat. Endpoint Director memerlukan header `Authorization: Bearer <NUSATEK_OWNER_TOKEN>`.
+## Batasan data dan kewenangan
+- Database saat ini belum menghubungkan rekening bank, transaksi, akuntansi, CRM, file bisnis, atau sumber operasional. Laporan arus kas/kompetitor tidak boleh dianggap sebagai audit atau laporan aktual tanpa sumber data.
+- Agen hanya menghasilkan analisis dan draf. Tidak ada pembayaran, penghapusan, publikasi, email, atau perubahan sistem otomatis.
+- Emergency Stop server-side menolak tugas baru dan menghentikan pemrosesan lanjutan. Permintaan model yang sedang berlangsung mungkin perlu selesai sebelum pemeriksaan stop berikutnya.
+- Persetujuan risiko dan integrasi eksternal tetap memerlukan implementasi terpisah.
 
-## Endpoint
-- `GET /api/status`: memeriksa koneksi Neon dan kesiapan kredensial tanpa mengungkap rahasia.
-- `POST /api/director`: menerima `{ "instruction": "..." }`, menyimpan task dan audit ke Neon, lalu meminta analisis AI Director.
-- Batas instruksi: 8.000 karakter.
-- Emergency Stop dibaca dari `n77_system_state` dengan key `emergency_stop`; default tidak menghentikan pekerjaan.
+## Teknologi
+- Hosting: Vercel.
+- Database: Neon PostgreSQL melalui Vercel Marketplace. Region Singapore harus diverifikasi dari Neon Console.
+- AI: Groq API Free Tier; API key hanya di environment server-side, tidak pernah di browser atau GitHub.
+- Supabase tidak digunakan.
+- Project ini terpisah dari KMS dan KonsiKu.
 
-## Database
-Migration awal: `db/migrations/001_core.sql`. API juga menjalankan `CREATE TABLE IF NOT EXISTS` secara idempotent. Tidak ada tabel atau data lama yang dihapus.
+## Struktur
+- `index.html`: Owner Control Center.
+- `free-agent.html`: autentikasi token Owner, registry, status, dan kontrol Emergency Stop.
+- `api/free-agents.js`: registry, antrean aturan, audit, dan Emergency Stop.
+- `api/director.js`: perencanaan, eksekusi peran agen, sintesis laporan, dan riwayat.
+- `db/migrations/001_free_agent_mode.sql`: registry, task queue, kontrol, audit.
+- `db/migrations/002_director_execution.sql`: tabel run, penugasan, dan pesan antaragen.
+- `docs/ai-director-execution.md`: alur dan batasan eksekusi.
+- `.env.example`: nama environment variables tanpa nilai rahasia.
 
-## Catatan keamanan dan cakupan
-AI Director yang tersedia saat ini melakukan analisis dan menyusun rencana kerja. Ia **tidak** mengklaim telah menjalankan aksi eksternal. Integrasi email, media sosial, deployment otomatis, workflow multi-agent paralel, autentikasi MFA penuh, dan approval yang mengikat payload masih memerlukan implementasi lanjutan dan kredensial/konfigurasi masing-masing. Jangan menganggap 12 peran agen sudah berjalan hanya karena 12 peran tampil di UI.
-
-## Deploy
-Push ke branch `main` akan memicu deployment Production melalui Git integration Vercel. Verifikasi endpoint `/api/status` setelah deployment.
+## Pengujian dan rilis
+Uji di Preview terlebih dahulu: koneksi Owner, bootstrap Neon, GROQ_API_KEY, eksekusi run, hasil per agen, laporan akhir, Emergency Stop, dan pemulihan. Jangan merge atau deploy ke Production sebelum pengujian serta persetujuan eksplisit Owner.

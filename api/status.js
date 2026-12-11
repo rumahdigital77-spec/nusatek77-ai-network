@@ -1,27 +1,64 @@
-const { getDb, ensureSchema, json } = require("./_lib/db");
-module.exports = async function handler(req, res) {
-  if (req.method !== "GET") return json(res, 405, { ok: false, error: "METHOD_NOT_ALLOWED" });
+import { neon } from "@neondatabase/serverless";
+
+export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ ok: false, error: "Method not allowed" });
+  }
+
+  const providers = {
+    groq: Boolean(process.env.GROQ_API_KEY),
+    gemini: Boolean(process.env.GEMINI_API_KEY),
+    openrouter: Boolean(process.env.OPENROUTER_API_KEY)
+  };
+  const hasProvider = Object.values(providers).some(Boolean);
   const status = {
     application: "online",
     database: "not_configured",
     ownerLogin: process.env.NUSATEK_OWNER_TOKEN ? "configured" : "needs_configuration",
-    aiDirector: process.env.GROQ_API_KEY || process.env.AI_GATEWAY_API_KEY ? "configured" : "needs_provider_key",
+    aiDirector: hasProvider ? "configured" : "needs_provider_key",
+    aiProviders: providers,
     agentRolesDefined: 12,
+    agentRegistry: "not_checked",
     agentWorkersActive: 0,
-    agentRuntime: "not_implemented",
+    agentRuntime: "sequential_on_demand",
+    independentWorkers: false,
     checkedAt: new Date().toISOString()
   };
-  try {
-    const sql = getDb();
-    await ensureSchema(sql);
-    await sql`SELECT 1 AS healthy`;
-    status.database = "connected";
-    const rows = await sql`SELECT value FROM n77_system_state WHERE key = 'emergency_stop' LIMIT 1`;
-    status.emergencyStop = rows[0]?.value?.stopped === true;
-  } catch (error) {
-    status.database = error.message === "NEON_DATABASE_URL_NOT_CONFIGURED" ? "not_configured" : "error";
-    status.databaseError = status.database === "error" ? "Database health check failed" : undefined;
+
+  const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL;
+  if (databaseUrl) {
+    try {
+      const sql = neon(databaseUrl);
+      await sql`SELECT 1 AS healthy`;
+      status.database = "connected";
+      try {
+        const [registry] = await sql`SELECT COUNT(*)::int AS count FROM agent_registry WHERE enabled = true`;
+        status.agentRegistry = "connected";
+        status.agentRolesRegistered = registry?.count ?? 0;
+      } catch {
+        status.agentRegistry = "not_initialized";
+        status.agentRolesRegistered = 0;
+      }
+      try {
+        const [control] = await sql`SELECT emergency_stop FROM system_control WHERE id = 1`;
+        status.emergencyStop = Boolean(control?.emergency_stop);
+      } catch {
+        status.emergencyStop = null;
+      }
+    } catch {
+      status.database = "error";
+      status.databaseError = "Neon health check failed";
+    }
   }
-  status.ready = status.database === "connected" && status.ownerLogin === "configured" && status.aiDirector === "configured";
-  return json(res, status.ready ? 200 : 503, status);
-};
+
+  status.ready = status.database === "connected" &&
+    status.ownerLogin === "configured" &&
+    status.aiDirector === "configured" &&
+    status.agentRegistry === "connected" &&
+    status.agentRolesRegistered === 12;
+
+  return res.status(status.ready ? 200 : 503).json(status);
+}
