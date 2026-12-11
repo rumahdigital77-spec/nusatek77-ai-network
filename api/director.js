@@ -1,6 +1,6 @@
 
 import { neon } from "@neondatabase/serverless";
-import { timingSafeEqual } from "node:crypto";
+import { authorized } from "./_lib/owner-auth.js";
 
 const MODEL = "openai/gpt-oss-20b";
 const AGENTS = [
@@ -19,14 +19,6 @@ const AGENTS = [
 ];
 const AGENT_MAP = new Map(AGENTS.map(a => [a[0], a]));
 
-function authorized(req) {
-  const expected = process.env.NUSATEK_OWNER_TOKEN || "";
-  const auth = req.headers.authorization || "";
-  const supplied = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  if (!expected || !supplied) return false;
-  const a = Buffer.from(expected), b = Buffer.from(supplied);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 function bodyOf(req) {
   if (!req.body) return {};
   return typeof req.body === "string" ? JSON.parse(req.body) : req.body;
