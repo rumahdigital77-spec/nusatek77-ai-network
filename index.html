@@ -116,7 +116,7 @@ var PB=function(v,c){return '<div class="pb"><i style="width:'+v+'%;'+(c?'backgr
 var spark=function(a,c){var m=Math.max.apply(0,a),n=Math.min.apply(0,a),p=a.map(function(v,i){return (i*100/(a.length-1)).toFixed(1)+','+(26-(v-n)/((m-n)||1)*22).toFixed(1)}).join(' ');return '<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+p+'" fill="none" stroke="'+c+'" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>'};
 var donut=function(parts,mid,sub){var o=0,s='';parts.forEach(function(p){var l=p[1]/parts.reduce(function(a,b){return a+b[1]},0)*251.3;s+='<circle cx="50" cy="50" r="40" fill="none" stroke="'+p[2]+'" stroke-width="13" stroke-dasharray="'+l+' 251.3" stroke-dashoffset="'+(-o)+'" transform="rotate(-90 50 50)"/>';o+=l});return '<svg viewBox="0 0 100 100" width="130" height="130" role="img" aria-label="'+mid+'"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--line)" stroke-width="13"/>'+s+'<text x="50" y="49" text-anchor="middle" style="font-size:15px;font-weight:800;fill:var(--ink)">'+mid+'</text><text x="50" y="62" text-anchor="middle" style="font-size:7px;fill:var(--mute)">'+sub+'</text></svg>'};
 var MC={"Groq GPT-OSS 20B":"#4b7bec"};
-var stopped=false,ownerConnected=false,bud=10,sent=false,docQ="",audQ="",directorRun=null,directorBusy=false,directorHistory=[],agentHealth=null,agentHealthBusy=false;
+var stopped=false,ownerConnected=false,bud=10,sent=false,docQ="",audQ="",directorRun=null,directorBusy=false,directorHistory=[],agentHealth=null,agentHealthBusy=false,knowledgeDocuments=[],selectedDocumentIds=[],knowledgeBusy=false,knowledgeMessage="";
 var cmd="";
 var pendingCmd=sessionStorage.getItem("nusatek_pending_instruction");if(pendingCmd){cmd=pendingCmd;sessionStorage.removeItem("nusatek_pending_instruction");}
 var AG=[["AI Director","Director","Koordinator utama: menerima instruksi Owner, membagi tugas, menyatukan hasil, melaporkan perkembangan","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Executive Analyst","Exec","Laporan eksekutif, KPI, evaluasi kinerja, rekomendasi strategi","Groq GPT-OSS 20B","Belum ada tugas tercatat",0],["AI Researcher","Research","Riset pasar, kompetitor, peluang bisnis, tren teknologi","Groq GPT-OSS 20B","Belum ada tugas tercatat",0],["AI Business Analyst","Biz","Model bisnis, kelayakan usaha, pendapatan, risiko, pengembangan unit","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Finance","Finance","Keuangan, anggaran, arus kas, laporan, pemantauan biaya","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Developer","Dev","Bangun aplikasi, audit kode, perbaiki bug, uji, kelola pengembangan","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Marketing","Marketing","Strategi pemasaran, branding, konten, kampanye, analisis promosi","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Sales","Sales","Penjualan, prospek, CRM, strategi penawaran, evaluasi konversi","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Operations","Ops","Pengawasan operasional, SOP, produktivitas, jadwal, efisiensi","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Data Manager","Data","Struktur data, dokumentasi, knowledge base, memori, integritas","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Auditor","Auditor","Periksa aktivitas, laporan, kepatuhan SOP, konsistensi, penyimpangan","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Security","Security","Awasi akses, keamanan, aktivitas mencurigakan, perlindungan data","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0]];
@@ -153,7 +153,7 @@ comm:["Komunikasi AI","Percakapan dan pertukaran hasil antar-AI",function(){retu
 model:["Model Management","Model aktif dan kebijakan biaya",function(){return G("g2",[C("Model eksekusi AI",'<div class="ah"><div class="av" style="background:#4b7bec">GQ</div><div><strong>OpenAI GPT-OSS 20B · Groq</strong><small>Model bersama untuk 12 peran agen melalui Groq API</small></div></div><p class="meta">Menggunakan Groq Free Tier. Tetap di paket Free; jangan upgrade ke Developer dan jangan menambahkan metode pembayaran. API key disimpan hanya sebagai environment variable server-side di Vercel.</p><p class="meta">Groq menyatakan inference tidak disimpan secara default; log sementara untuk reliabilitas/penyalahgunaan dapat berlangsung hingga 30 hari. Owner dapat mengaktifkan Zero Data Retention di Data Controls. Jangan kirim password, token, atau data pribadi sensitif.</p>'),C("Batas operasional",L([["Agen","12 peran spesialis dengan satu model bersama"],["Eksekusi","3–5 agen relevan per instruksi, satu per request"],["Free Tier","Batas kuota Groq; permintaan ditolak saat limit tercapai"],["Biaya","Tidak ada fallback berbayar; jangan aktifkan paket Developer"],["Data internal","Rekening, transaksi, CRM, dan dokumen belum terhubung"]]))])}],
 tasks:["Task Management","Tugas, penanggung jawab, prioritas, status",function(){var cl=["Antre","Berjalan","Selesai"];return '<div class="kb">'+cl.map(function(c,k){return C(c+" ("+TK.filter(function(t){return t[4]===k}).length+")",TK.map(function(t,i){return t[4]===k?'<div class="kc"><strong>'+t[0]+'</strong><small>'+t[1]+' · '+t[2]+'</small><div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">'+tg(t[3],t[3]==="Tinggi"?"b":t[3]==="Sedang"?"w":"i")+(k<2?'<button class="btn sm" data-act="adv" data-i="'+i+'">Majukan</button>':'')+'</div></div>':''}).join('')||'<p class="meta">Kosong</p>')}).join('')+'</div><p class="meta">Ketergantungan antar tugas dicatat di task_dependencies. Klik Majukan untuk mencoba.</p>'}],
 units:["Business Units","Satu organisasi, data dipisah per unit",function(){return G("g3",UN.map(function(u){return C("",'<strong>'+u[0]+'</strong><small>'+u[1]+'</small><p class="meta" style="margin:8px 0 4px">Agen: '+u[2]+'<br>KPI: '+u[3]+'</p><small>Capaian KPI '+u[4]+'%</small>'+PB(u[4])+'<small style="margin-top:8px">Batas biaya AI Rp '+u[5]+' jt/bulan</small>')}))+C("Setiap unit memiliki",'<div class="chips">'+["Data dan dokumen sendiri","Laporan keuangan sendiri","Agen AI ditugaskan","Target dan KPI","Hak akses dan batas penggunaan","Laporan terintegrasi untuk Owner"].map(function(x){return '<span>'+x+'</span>'}).join('')+'</div><p class="meta">Data antarunit tidak boleh tercampur tanpa izin (organization_id dan business_unit_id pada setiap data).</p>')}],
-know:["Knowledge Center","Dokumen, SOP, referensi, memori",function(){return G("g21",[C("Dokumen dan SOP",'<input type="search" id="dq" placeholder="Cari dokumen" aria-label="Cari dokumen" value="'+docQ+'"><div id="dl">'+dl()+'</div><p class="meta">Penyimpanan file: Vercel Blob.</p>'),C("Memori AI",L([["Memori bersama","Fakta perusahaan yang boleh dibaca semua agen"],["Memori khusus agen","Sesuai kewenangan tiap agen"],["Dikelola oleh","AI Data Manager (integritas dan dokumentasi)"],["Entri memori","Belum ada data"]]))])}],
+know:["Knowledge Center","Upload dokumen dan gunakan sebagai sumber analisis AI",function(){return G("g21",[C("Dokumen dan analisis",renderKnowledgeDocuments()),C("Penyimpanan & kemampuan",L([["Penyimpanan","Neon PostgreSQL · file asli dan teks hasil ekstraksi"],["Format","PDF, DOCX, TXT, CSV, XLSX"],["Analisis","Dokumen terpilih disertakan dalam tugas AI Director"],["Akses","Hanya Owner dapat mengunggah, membaca, dan menghapus"],["Batas","Maksimum 5 dokumen per analisis"]]))])}],
 rep:["Reports & Analytics","Laporan operasional dan analisis",function(){return G("g2",[C("Capaian KPI per unit",'<p class="meta">Belum ada KPI aktual.</p>'),C("Laporan tersedia",'<p class="meta">Belum ada laporan tersimpan.</p>')])}],
 social:["Social Publishing","Posting hanya setelah akun terhubung dan data aktual tersedia",function(){return G("g21",[C("Kalender konten",'<p class="meta">Belum ada jadwal publikasi tersimpan.</p>'),C("Draf publikasi",'<p class="meta">Belum ada draf publikasi.</p>'),C("Performa",'<p class="meta">Belum ada data performa. Hubungkan akun terlebih dahulu.</p>')])}],
 integ:["Integrasi Bisnis","Hubungan ke sistem unit bisnis (Tahap 5)",function(){return G("g2",[["Data unit bisnis","Sinkron data per unit sesuai izin"],["Dokumen dan laporan","Impor dan ekspor ke Knowledge Center"],["API dan sistem eksternal","Melalui executor terotorisasi"],["Otomasi disetujui","Hanya setelah Owner menyetujui"]].map(function(x){return C(x[0],'<p class="meta" style="margin:0 0 8px">'+x[1]+'</p>'+tg("Direncanakan Tahap 5","i"))}))+C("Prinsip",L([["Akses terkontrol","Agen tidak mendapat akses database tanpa batas"],["Terpisah","Repository dan project ini terpisah dari KMS dan KonsiKu; keduanya tidak diubah"]]))}],
@@ -168,6 +168,56 @@ var ph=["Fondasi: repo privat, project Vercel, Neon Singapore, autentikasi Owner
 var ke=[["Nama resmi","NUSATEK 77 AI NETWORK"],["Arsitektur","Multi-agent dan multi-model, 12 peran AI"],["Administrator","Owner, pengguna lain tidak dibuka"],["Database","Neon PostgreSQL via Vercel Marketplace, Singapore"],["Deployment","Vercel; repo dan project terpisah dari KMS dan KonsiKu"],["Supabase","Dilarang digunakan"],["Persetujuan","Wajib untuk tindakan penting"],["Pendekatan","Desain menyeluruh, implementasi bertahap dan diuji"]];
 return C("",'<details open><summary>Arsitektur dan sembilan modul</summary><p class="meta">Owner → Control Center → AI Director/Orchestrator → Agent Layer → Model + Data Layer (GPT/Gemini/Claude · Neon · Knowledge)</p>'+G("g3",m.map(function(x){return C(x[0],'<span class="meta">'+x[1]+'</span>')}))+'</details><details><summary>Teknologi</summary>'+T(["Lapisan","Teknologi"],st)+'</details><details><summary>Rancangan database</summary>'+T(["Kelompok","Tabel"],db)+'<p class="meta">Data bisnis memakai organization_id dan/atau business_unit_id. Kredensial hanya di server.</p></details><details><summary>Struktur repository</summary><pre>nusatek77-ai-network/\n├─ apps/  web · api · worker\n├─ packages/  ai-core · orchestrator · model-router\n│   agent-protocol · mcp-tools · approval-engine\n│   permissions · knowledge · audit · shared\n├─ db/  migrations · seed\n├─ tests/  unit · integration · security · e2e\n├─ docs/  architecture · security · database · operations\n└─ .env.example · package.json · pnpm-workspace.yaml · README.md</pre></details><details><summary>Enam tahap implementasi</summary><ol>'+ph.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ol></details><details><summary>Keputusan yang ditetapkan</summary>'+T(["Komponen","Keputusan"],ke)+'</details>')}]
 };
+
+async function loadKnowledgeDocuments(){
+ if(!ownerConnected)return;
+ try{
+  var r=await fetch("/api/documents",{credentials:"same-origin",cache:"no-store"});
+  var d=await r.json();if(!r.ok)throw new Error(d.error||"Gagal memuat dokumen");
+  knowledgeDocuments=d.documents||[];
+  selectedDocumentIds=selectedDocumentIds.filter(function(id){return knowledgeDocuments.some(function(x){return String(x.id)===String(id)})});
+ }catch(e){knowledgeMessage="Gagal memuat dokumen: "+e.message}
+ if(cur==="know")draw();
+}
+function renderKnowledgeDocuments(){
+ var q=docQ.toLowerCase();
+ var docs=knowledgeDocuments.filter(function(d){return String(d.file_name||"").toLowerCase().includes(q)});
+ var rows=docs.length?docs.map(function(d){
+  var id=String(d.id),checked=selectedDocumentIds.includes(id);
+  return '<div class="row"><div style="min-width:0;flex:1"><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" data-doc-select="'+escHtml(id)+'" '+(checked?'checked':'')+'><span><strong>'+escHtml(d.file_name)+'</strong><small>'+escHtml(d.file_ext.toUpperCase())+' · '+Math.ceil(Number(d.size_bytes)/1024)+' KB · '+Number(d.extracted_chars||0).toLocaleString("id-ID")+' karakter teks</small><small>'+new Date(d.created_at).toLocaleString("id-ID")+'</small></span></label></div><button class="btn sm" data-act="delete-document" data-id="'+escHtml(id)+'">Hapus</button></div>';
+ }).join(""):'<p class="meta">Belum ada dokumen. Unggah PDF, DOCX, TXT, CSV, atau XLSX.</p>';
+ return '<input type="search" id="dq" placeholder="Cari nama dokumen" aria-label="Cari dokumen" value="'+escHtml(docQ)+'"><div style="margin:10px 0"><label><strong>Upload dokumen untuk analisis</strong><input id="docUpload" type="file" multiple accept=".pdf,.docx,.txt,.csv,.xlsx" '+(knowledgeBusy?'disabled':'')+' style="display:block;width:100%;margin-top:8px;padding:10px;border:1px dashed var(--line);border-radius:10px;background:var(--bg)"></label><p class="meta">Maksimum 2,8 MB per file. PDF teks, DOCX, TXT, CSV, dan XLSX. PDF hasil scan/gambar belum didukung OCR.</p>'+(knowledgeBusy?'<p class="meta">'+escHtml(knowledgeMessage||"Sedang mengunggah...")+'</p>':knowledgeMessage?'<p class="meta">'+escHtml(knowledgeMessage)+'</p>':'')+'</div><div class="row"><strong>Dokumen tersimpan ('+knowledgeDocuments.length+')</strong>'+tg(selectedDocumentIds.length+" dipilih","p")+'</div>'+rows+'<p class="meta">Pilih dokumen, lalu buka AI Command Center dan kirim instruksi. Dokumen terpilih akan dianalisis oleh agen terkait. Maksimum 5 dokumen per analisis.</p><button class="btn pri sm" data-act="go" data-v="cmd">Buka AI Command Center</button>';
+}
+async function uploadKnowledgeFiles(files){
+ if(!ownerConnected)return;
+ var list=Array.from(files||[]);if(!list.length)return;
+ knowledgeBusy=true;knowledgeMessage="Menyiapkan file...";if(cur==="know")draw();
+ try{
+  for(var i=0;i<list.length;i++){
+   var file=list[i];if(file.size>2800000)throw new Error(file.name+": ukuran melebihi 2,8 MB.");
+   knowledgeMessage="Mengunggah "+file.name+" ("+(i+1)+"/"+list.length+")";if(cur==="know")draw();
+   var bytes=new Uint8Array(await file.arrayBuffer()),binary="",chunk=0x8000;
+   for(var j=0;j<bytes.length;j+=chunk)binary+=String.fromCharCode.apply(null,bytes.subarray(j,j+chunk));
+   var r=await fetch("/api/documents",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"upload",fileName:file.name,data:btoa(binary)}),cache:"no-store"});
+   var d=await r.json().catch(function(){return {error:"Respons server tidak valid"}});
+   if(!r.ok)throw new Error(d.error||("Upload gagal: "+file.name));
+   knowledgeMessage="Tersimpan: "+file.name;
+  }
+  await loadKnowledgeDocuments();toast("Upload dokumen berhasil.");
+ }catch(e){knowledgeMessage=e.message;toast(e.message)}
+ finally{knowledgeBusy=false;if(cur==="know")draw()}
+}
+async function deleteKnowledgeDocument(id){
+ if(!ownerConnected||!/^\\d+$/.test(String(id)))return;
+ if(!confirm("Hapus dokumen ini dari Knowledge Center?"))return;
+ try{
+  var r=await fetch("/api/documents",{method:"DELETE",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:id}),cache:"no-store"});
+  var d=await r.json();if(!r.ok)throw new Error(d.error||"Gagal menghapus dokumen");
+  selectedDocumentIds=selectedDocumentIds.filter(function(x){return x!==String(id)});
+  await loadKnowledgeDocuments();toast("Dokumen dihapus.");
+ }catch(e){toast(e.message)}
+}
+
 function acct(){return C("Integrasi akun",'<p class="meta">Belum ada integrasi OAuth yang dikonfigurasi. Tidak ada akun yang dianggap terhubung atau aktif.</p><p class="meta">Integrasi GitHub, Vercel, Neon, dan media sosial hanya akan ditampilkan setelah koneksi server-side benar-benar tersedia dan berhasil diverifikasi.</p>'+tg("Belum dikonfigurasi","w"))}
 function dl(){var q=docQ.toLowerCase(),r=DOC.filter(function(d){return (d[0]+d[1]).toLowerCase().indexOf(q)>-1});return r.length?L(r.map(function(d){return [d[0],d[1]+" · "+d[2],tg(d[3],d[3]==="Draf"?"w":"")]})):'<p class="meta">Tidak ada dokumen yang cocok.</p>'}
 function al(){var q=audQ.toLowerCase(),r=AU.filter(function(a){return (a[1]+a[2]).toLowerCase().indexOf(q)>-1});return r.length?L(r.map(function(a){return [a[2],a[1]+" · pukul "+a[0],tg(a[3],a[3]==="Diblokir"||a[3]==="Dibatalkan"?"b":"")]})):'<p class="meta">Tidak ada catatan yang cocok.</p>'}
@@ -197,7 +247,7 @@ async function refreshAgentHealth(){
 function directorPanel(){
  var run=directorRun||{},steps=run.steps||[],status=run.status||"planning";
  var rows=steps.map(function(s){var result=s.result?'<details><summary>Hasil '+escHtml(s.agent_name)+' · '+escHtml(s.status)+'</summary><pre style="white-space:pre-wrap">'+escHtml(s.result)+'</pre></details>':'<div class="row"><div><strong>'+escHtml(s.agent_name)+'</strong><small>'+escHtml(s.instruction)+'</small></div>'+tg(escHtml(s.status),s.status==="failed"?"b":s.status==="completed"?"":"w")+'</div>';return result}).join("");
- var report=run.report?'<h3 style="font-size:14px;margin:14px 0 6px">Laporan akhir AI Director</h3><pre style="white-space:pre-wrap;max-height:650px;overflow:auto">'+escHtml(run.report)+'</pre>':"";
+ var report=run.report?'<h3 style="font-size:14px;margin:14px 0 6px">Laporan akhir AI Director</h3><pre style="white-space:pre-wrap;max-height:650px;overflow:auto">'+escHtml(run.report)+'</pre>'+(status==="completed"?'<p style="margin-top:10px"><a class="btn pri" href="/api/report-pdf?runId='+encodeURIComponent(run.id)+'">Unduh laporan PDF</a></p>':""):"";
  var error=run.error?'<p style="color:var(--bad)">'+escHtml(run.error)+'</p>':"";
  var state=directorBusy?"Sedang diproses":status==="completed"?"Selesai":status==="failed"?"Gagal":status==="stopped"?"Dihentikan Emergency Stop":status==="cancelled"?"Dibatalkan":status;
  var resume=(["running","synthesizing"].includes(status)&&!directorBusy)?'<button class="btn pri sm" data-act="resume-director">Lanjutkan proses</button>':"";
@@ -243,12 +293,12 @@ async function resumeDirectorRun(){
  }catch(e){toast(e.message)}
  finally{directorBusy=false;draw();loadDirectorHistory()}
 }
-async function startDirectorRun(instruction){
+async function startDirectorRun(instruction,documentIds){
  if(!ownerConnected){sessionStorage.setItem("nusatek_pending_instruction",instruction);location.href="/free-agent.html";return}
  if(directorBusy)return;
  directorBusy=true;sent=true;directorRun={status:"planning",steps:[]};draw();
  try{
-  var started=await directorRequest("execute",{instruction:instruction});
+  var started=await directorRequest("execute",{instruction:instruction,documentIds:Array.isArray(documentIds)?documentIds:[]});
   directorRun=started;draw();
   var tries=0;
   while(tries<16 && !["completed","failed","cancelled","stopped"].includes(directorRun.status)){
@@ -274,6 +324,7 @@ async function bootstrapOwnerSession(){
   ownerConnected=true;
   await syncEmergencyStop();
   await loadDirectorHistory();
+  await loadKnowledgeDocuments();
  }catch(e){ownerConnected=false;location.href="/free-agent.html"}
 }
 
@@ -285,17 +336,27 @@ document.addEventListener("click",function(e){var b=e.target.closest("[data-act]
 if(a==="go")return show(b.dataset.v);
 if(a==="agent-health")return refreshAgentHealth();
 if(a==="chip"){cmd=b.dataset.t+". Sertakan ringkasan, risiko, dan rekomendasi.";sent=false;return draw()}
-if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");return startDirectorRun(cmd)}
+if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");return startDirectorRun(cmd,selectedDocumentIds)}
 if(a==="load-run")return loadDirectorRun(b.dataset.id);
+if(a==="delete-document")return deleteKnowledgeDocument(b.dataset.id);
 if(a==="resume-director")return resumeDirectorRun();
 if(a==="ap"){var it=AP.filter(function(x){return x.id===b.dataset.i})[0];AP=AP.filter(function(x){return x.id!==b.dataset.i});var ok=b.dataset.r==="ok";log("Owner",(ok?"Menyetujui “":"Menolak “")+it.t+"”",ok?"Berhasil":"Dibatalkan");draw();return toast(ok?"Disetujui dan dicatat di audit":"Ditolak dan dicatat di audit")}
 if(a==="ajukan"){AP.push({id:"a"+Date.now(),t:"Kirim laporan eksekutif ke mitra",d:"Komunikasi eksternal · Semua unit",l:"Level 3",v:"v1",k:"idem-"+Math.random().toString(16).slice(2,6)});log("AI Director","Mengajukan pengiriman laporan eksekutif","Menunggu");draw();return toast("Diajukan ke Approval Center")}
 if(a==="assign"){var g=AG[+b.dataset.n];cmd="Untuk "+g[0]+": ";sent=false;toast("Perintah disiapkan untuk "+g[0]);return show("cmd")}
 if(a==="adv"){var t=TK[+b.dataset.i];t[4]++;log(t[1],(t[4]===2?"Menyelesaikan “":"Memulai “")+t[0]+"”","Berhasil");return draw()}
 });
+document.addEventListener("change",function(e){
+ if(e.target.id==="docUpload"){var files=e.target.files;uploadKnowledgeFiles(files);e.target.value="";return}
+ if(e.target.matches("[data-doc-select]")){
+  var id=String(e.target.getAttribute("data-doc-select"));
+  if(e.target.checked){if(!selectedDocumentIds.includes(id)){if(selectedDocumentIds.length>=5){e.target.checked=false;return toast("Maksimum 5 dokumen per analisis.")}selectedDocumentIds.push(id)}}
+  else selectedDocumentIds=selectedDocumentIds.filter(function(x){return x!==id});
+  if(cur==="know")draw();
+ }
+});
 document.addEventListener("input",function(e){var i=e.target.id;
 if(i==="cmd")cmd=e.target.value;
-if(i==="dq"){docQ=e.target.value;$("dl").innerHTML=dl()}
+if(i==="dq"){docQ=e.target.value;var card=e.target.closest(".card");if(card)card.innerHTML="<h2>Dokumen dan analisis</h2>"+renderKnowledgeDocuments()}
 if(i==="aq"){audQ=e.target.value;$("al").innerHTML=al()}
 if(i==="bud"){bud=+e.target.value;$("budv").textContent="Rp "+bud+" jt"}});
 $("stop").onclick=function(){$("confirm").classList.add("on")};
