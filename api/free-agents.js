@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { authorized } from "./_lib/owner-auth.js";
+import { authorized } from "../lib/owner-auth.js";
 
 const AGENTS = [
   ["ai-director","AI Director","Koordinasi instruksi Owner dan pembagian tugas"],
