@@ -95,7 +95,7 @@ pre{background:var(--bg);border-radius:10px;padding:12px;overflow:auto;font-size
 <aside><div class="brand"><div class="logo">N77</div><div>NUSATEK 77<small>AI Network · Control Center</small></div></div><nav id="nav" aria-label="Menu utama"></nav><a class="free-link" href="/free-agent.html">⚙ Free Agent Mode · Preview</a></aside>
 <main>
 <header class="top"><div><h1 id="title"></h1><p class="sub" id="subt"></p></div>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="theme">Mode gelap</button><button class="btn stop" id="stop">Emergency Stop</button></div></header>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="theme">Mode gelap</button><button class="btn stop" id="stop">Emergency Stop</button><button class="btn" id="logout">Logout Owner</button></div></header>
 <div class="bar" id="confirm" role="alert"><span>Hentikan semua pekerjaan agen sekarang?</span><button class="btn sm stop" id="yes">Ya, hentikan</button><button class="btn sm" id="no">Batal</button></div>
 <div class="bar" id="stopped" role="status"><span>Emergency Stop server-side aktif. Tugas baru ditolak dan agen berhenti pada pemeriksaan berikutnya.</span><button class="btn sm" id="resume">Lanjutkan agen</button></div>
 <div id="view"></div>
@@ -174,23 +174,23 @@ function dl(){var q=docQ.toLowerCase(),r=DOC.filter(function(d){return (d[0]+d[1
 function al(){var q=audQ.toLowerCase(),r=AU.filter(function(a){return (a[1]+a[2]).toLowerCase().indexOf(q)>-1});return r.length?L(r.map(function(a){return [a[2],a[1]+" · pukul "+a[0],tg(a[3],a[3]==="Diblokir"||a[3]==="Dibatalkan"?"b":"")]})):'<p class="meta">Tidak ada catatan yang cocok.</p>'}
 
 function escHtml(s){return String(s||"").replace(/[&<>"']/g,function(ch){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]})}
-async function directorRequest(action,payload,token){
- var r=await fetch("/api/director",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(Object.assign({action:action},payload||{})),cache:"no-store"});
+async function directorRequest(action,payload){
+ var r=await fetch("/api/director",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({action:action},payload||{})),cache:"no-store"});
  var data=await r.json().catch(function(){return {error:"Respons server tidak valid"}});
  if(!r.ok)throw new Error(data.error||("HTTP "+r.status));
  return data;
 }
-async function controlRequest(action,token){
- var r=await fetch("/api/free-agents",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({action:action}),cache:"no-store"});
+async function controlRequest(action){
+ var r=await fetch("/api/free-agents",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:action}),cache:"no-store"});
  var data=await r.json().catch(function(){return {error:"Respons server tidak valid"}});
  if(!r.ok)throw new Error(data.error||("HTTP "+r.status));
  return data;
 }
 
 async function refreshAgentHealth(){
- var token=sessionStorage.getItem("nusatek_owner_token");if(!token){toast("Hubungkan token Owner terlebih dahulu.");location.href="/free-agent.html";return}
+ if(!ownerConnected){location.href="/free-agent.html";return}
  if(agentHealthBusy)return;agentHealthBusy=true;if(cur==="agents")draw();
- try{agentHealth=await directorRequest("agent-health-check",{},token);if(cur==="agents")draw();toast(agentHealth.model.status==="connected"?"Pemeriksaan selesai. Status agen diperbarui.":"Database terhubung, tetapi koneksi model bermasalah.");}
+ try{agentHealth=await directorRequest("agent-health-check",{});if(cur==="agents")draw();toast(agentHealth.model.status==="connected"?"Pemeriksaan selesai. Status agen diperbarui.":"Database terhubung, tetapi koneksi model bermasalah.");}
  catch(e){toast("Pemeriksaan gagal: "+e.message)}
  finally{agentHealthBusy=false;if(cur==="agents")draw()}
 }
@@ -210,33 +210,33 @@ function historyPanel(){
  var rows=directorHistory.map(function(r){return '<div class="row"><div><strong>Run #'+escHtml(r.id)+' · '+escHtml(String(r.instruction||"").slice(0,95))+'</strong><small>'+escHtml(r.status)+' · '+(r.created_at?new Date(r.created_at).toLocaleString("id-ID"):"")+'</small></div><button class="btn sm" data-act="load-run" data-id="'+escHtml(r.id)+'">Buka hasil</button></div>'}).join("");
  return C("Riwayat AI Director",rows);
 }
-async function directorGet(runId,token){
+async function directorGet(runId){
  var url="/api/director"+(runId?"?runId="+encodeURIComponent(runId):"");
- var r=await fetch(url,{headers:{"Authorization":"Bearer "+token},cache:"no-store"});
+ var r=await fetch(url,{credentials:"same-origin",cache:"no-store"});
  var data=await r.json().catch(function(){return {error:"Respons server tidak valid"}});
  if(!r.ok)throw new Error(data.error||("HTTP "+r.status));
  return data;
 }
 async function loadDirectorHistory(){
- var token=sessionStorage.getItem("nusatek_owner_token");if(!token)return;
+ if(!ownerConnected)return;
  try{
-  var data=await directorGet(null,token);directorHistory=data.runs||[];
-  if(directorHistory.length&&(!directorRun||!directorRun.id))directorRun=await directorGet(directorHistory[0].id,token);
+  var data=await directorGet(null);directorHistory=data.runs||[];
+  if(directorHistory.length&&(!directorRun||!directorRun.id))directorRun=await directorGet(directorHistory[0].id);
   if(cur==="cmd")draw();
  }catch(e){}
 }
 async function loadDirectorRun(id){
- var token=sessionStorage.getItem("nusatek_owner_token");if(!token){toast("Hubungkan token Owner terlebih dahulu.");location.href="/free-agent.html";return}
- try{directorRun=await directorGet(id,token);if(cur!=="cmd")show("cmd");else draw()}catch(e){toast(e.message)}
+ if(!ownerConnected){location.href="/free-agent.html";return}
+ try{directorRun=await directorGet(id);if(cur!=="cmd")show("cmd");else draw()}catch(e){toast(e.message)}
 }
 async function resumeDirectorRun(){
- var token=sessionStorage.getItem("nusatek_owner_token");if(!token){toast("Hubungkan token Owner terlebih dahulu.");location.href="/free-agent.html";return}
+ if(!ownerConnected){location.href="/free-agent.html";return}
  if(!directorRun||!directorRun.id||directorBusy)return;
  directorBusy=true;draw();
  try{
   var tries=0,id=directorRun.id;
   while(tries<16&&!["completed","failed","cancelled","stopped"].includes(directorRun.status)){
-   directorRun=await directorRequest("process",{runId:id},token);draw();tries++;
+   directorRun=await directorRequest("process",{runId:id});draw();tries++;
    if(!["completed","failed","cancelled","stopped"].includes(directorRun.status))await new Promise(function(resolve){setTimeout(resolve,6000)});
   }
   if(directorRun.status==="completed")toast("Laporan tersimpan di Neon.");
@@ -245,16 +245,15 @@ async function resumeDirectorRun(){
  finally{directorBusy=false;draw();loadDirectorHistory()}
 }
 async function startDirectorRun(instruction){
- var token=sessionStorage.getItem("nusatek_owner_token");
- if(!token){sessionStorage.setItem("nusatek_pending_instruction",instruction);toast("Hubungkan token Owner melalui Free Agent Mode terlebih dahulu.");location.href="/free-agent.html";return}
+ if(!ownerConnected){sessionStorage.setItem("nusatek_pending_instruction",instruction);location.href="/free-agent.html";return}
  if(directorBusy)return;
  directorBusy=true;sent=true;directorRun={status:"planning",steps:[]};draw();
  try{
-  var started=await directorRequest("execute",{instruction:instruction},token);
+  var started=await directorRequest("execute",{instruction:instruction});
   directorRun=started;draw();
   var tries=0;
   while(tries<16 && !["completed","failed","cancelled","stopped"].includes(directorRun.status)){
-   var updated=await directorRequest("process",{runId:started.id},token);
+   var updated=await directorRequest("process",{runId:started.id});
    directorRun=updated;draw();tries++;
    if(!["completed","failed","cancelled","stopped"].includes(directorRun.status))await new Promise(function(resolve){setTimeout(resolve,6000)});
   }
@@ -265,9 +264,18 @@ async function startDirectorRun(instruction){
  finally{directorBusy=false;draw();loadDirectorHistory()}
 }
 async function syncEmergencyStop(){
- var token=sessionStorage.getItem("nusatek_owner_token");if(!token){ownerConnected=false;return}
- try{var r=await fetch("/api/free-agents",{headers:{"Authorization":"Bearer "+token},cache:"no-store"});if(!r.ok){ownerConnected=false;return}var d=await r.json();ownerConnected=true;stopped=!!d.emergencyStop;if($("stopped"))$("stopped").classList.toggle("on",stopped);draw();}
+ try{var r=await fetch("/api/free-agents",{credentials:"same-origin",cache:"no-store"});if(!r.ok){ownerConnected=false;return}var d=await r.json();ownerConnected=true;stopped=!!d.emergencyStop;if($("stopped"))$("stopped").classList.toggle("on",stopped);draw();}
  catch(e){ownerConnected=false}
+}
+async function bootstrapOwnerSession(){
+ try{
+  var r=await fetch("/api/owner-session",{credentials:"same-origin",cache:"no-store"});
+  var data=await r.json().catch(function(){return {authenticated:false}});
+  if(!r.ok||!data.authenticated){ownerConnected=false;location.href="/free-agent.html";return}
+  ownerConnected=true;
+  await syncEmergencyStop();
+  await loadDirectorHistory();
+ }catch(e){ownerConnected=false;location.href="/free-agent.html"}
 }
 
 var NG=[["Kendali",["home","cmd","appr"]],["Jaringan AI",["agents","comm","model","tasks"]],["Bisnis",["units","know","social","rep","integ"]],["Sistem",["cost","sec","audit","set","bp"]]],cur="home";
@@ -295,12 +303,13 @@ if(i==="aq"){audQ=e.target.value;$("al").innerHTML=al()}
 if(i==="bud"){bud=+e.target.value;$("budv").textContent="Rp "+bud+" jt"}});
 $("stop").onclick=function(){$("confirm").classList.add("on")};
 $("no").onclick=function(){$("confirm").classList.remove("on")};
-$("yes").onclick=async function(){var token=sessionStorage.getItem("nusatek_owner_token");if(!token){toast("Hubungkan token Owner terlebih dahulu.");location.href="/free-agent.html";return}try{await controlRequest("stop",token);stopped=true;$("confirm").classList.remove("on");$("stopped").classList.add("on");log("Owner","Emergency Stop server-side diaktifkan","Berhasil");draw()}catch(e){toast("Emergency Stop gagal: "+e.message)}};
-$("resume").onclick=async function(){var token=sessionStorage.getItem("nusatek_owner_token");if(!token){toast("Hubungkan token Owner terlebih dahulu.");location.href="/free-agent.html";return}try{await controlRequest("resume",token);stopped=false;$("stopped").classList.remove("on");log("Owner","Agen dilanjutkan melalui kontrol server-side","Berhasil");draw()}catch(e){toast("Gagal melanjutkan: "+e.message)}};
+$("yes").onclick=async function(){if(!ownerConnected){location.href="/free-agent.html";return}try{await controlRequest("stop");stopped=true;$("confirm").classList.remove("on");$("stopped").classList.add("on");log("Owner","Emergency Stop server-side diaktifkan","Berhasil");draw()}catch(e){toast("Emergency Stop gagal: "+e.message)}};
+$("resume").onclick=async function(){if(!ownerConnected){location.href="/free-agent.html";return}try{await controlRequest("resume");stopped=false;$("stopped").classList.remove("on");log("Owner","Agen dilanjutkan melalui kontrol server-side","Berhasil");draw()}catch(e){toast("Gagal melanjutkan: "+e.message)}};
 $("theme").onclick=function(){var r=document.documentElement,a=r.getAttribute("data-theme"),d=a?a==="dark":matchMedia("(prefers-color-scheme: dark)").matches;r.setAttribute("data-theme",d?"light":"dark");$("theme").textContent=d?"Mode gelap":"Mode terang"};
+$("logout").onclick=async function(){try{await fetch("/api/owner-session",{method:"DELETE",credentials:"same-origin",cache:"no-store"});}finally{ownerConnected=false;location.href="/free-agent.html"}};
 window.addEventListener("hashchange",function(){var h=location.hash.slice(1);if(V[h]&&h!==cur){cur=h;draw()}});
 // Aktivitas otomatis dihapus: tanpa backend, feed tidak boleh menghasilkan aktivitas palsu.
-var h0=location.hash.slice(1);if(V[h0])cur=h0;if(pendingCmd)cur="cmd";draw();syncEmergencyStop();loadDirectorHistory();
+var h0=location.hash.slice(1);if(V[h0])cur=h0;if(pendingCmd)cur="cmd";draw();bootstrapOwnerSession();
 </script>
 </body>
 </html>
