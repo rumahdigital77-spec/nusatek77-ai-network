@@ -21,8 +21,8 @@ a{color:var(--teal)}.notice{border-left:4px solid var(--amber);padding:9px 12px;
 </style>
 </head>
 <body><main>
-<div class="top"><div><h1>NUSATEK 77 · Free Agent Mode</h1><div class="muted">Panel kerja 12 agen — mode gratis berbasis aturan</div></div><a href="/">Kembali ke Owner Control Center</a></div>
-<div class="notice"><b>Catatan penting:</b> Ini bukan agen GPT/Claude/Gemini. Setiap agen menjalankan kerangka kerja deterministik tanpa biaya model, tanpa akses ke data bisnis, dan tanpa tindakan eksternal. API hanya aktif setelah token Owner dipasang dan database Neon berhasil diinisialisasi.</div>
+<div class="top"><div><h1>NUSATEK 77 · Free Agent Mode</h1><div class="muted">Otorisasi Owner dan status 12 agen</div></div><a href="/">Kembali ke Owner Control Center</a></div>
+<div class="notice"><b>Catatan penting:</b> Panel ini menyiapkan registry Neon dan antrean Free Agent Mode berbasis aturan. Untuk eksekusi AI Director, gunakan Owner Control Center setelah menghubungkan token. Model gratis yang digunakan hanya aktif selama periode promosi; setelah periode berakhir, sistem berhenti dan tidak beralih ke model berbayar.</div>
 <div class="card">
 <h2>Otorisasi Owner</h2>
 <div class="field"><label for="token">Token Owner (hanya disimpan sementara di halaman ini)</label><input id="token" type="password" autocomplete="off" placeholder="Masukkan NUSATEK_OWNER_TOKEN"></div>
@@ -39,7 +39,7 @@ a{color:var(--teal)}.notice{border-left:4px solid var(--amber);padding:9px 12px;
 </section>
 <section class="card"><div class="row"><div class="grow"><h2 style="margin:0">Antrean dan hasil tugas</h2><div class="muted">Tugas disimpan di Neon. Hasil mode gratis berupa checklist/kerangka, bukan analisis LLM.</div></div><button id="refresh">Perbarui daftar</button></div><div id="tasks" style="margin-top:12px" class="muted">Belum dimuat.</div></section>
 <section class="card"><h2>Jejak audit sistem</h2><div class="muted">Riwayat pembuatan tugas, eksekusi agen, dan perubahan Emergency Stop.</div><div id="audit" style="margin-top:10px" class="muted">Belum dimuat.</div></section>
-<p class="muted">Keamanan: token tidak disimpan ke localStorage/sessionStorage. Jangan bagikan token. Semua request memakai HTTPS dan header Authorization.</p>
+<p class="muted">Keamanan: token hanya disimpan di sessionStorage untuk sesi tab ini agar Owner Control Center dapat mengirim tugas. Token tidak masuk ke GitHub atau localStorage; gunakan Hapus token setelah selesai.</p>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -91,8 +91,8 @@ async function refresh(){
  $("stopstate").className="status "+(data.emergencyStop?"stop":"ok");
  $("state").textContent="Terhubung · Free Agent Mode";$("state").className="status ok";
 }
-$("connect").onclick=async()=>{token=$("token").value.trim();try{const setup=await call("POST",{action:"setup"});await refresh();msg(setup.message||"Database dan registry berhasil disiapkan.")}catch(e){$("state").textContent="Gagal terhubung";$("state").className="status stop";msg(e.message)}};
-$("clear").onclick=()=>{token="";$("token").value="";$("state").textContent="Token dihapus";$("state").className="status";msg("Token dihapus dari memori halaman.")};
+$("connect").onclick=async()=>{token=$("token").value.trim();try{const setup=await call("POST",{action:"setup"});await refresh();sessionStorage.setItem("nusatek_owner_token",token);msg((setup.message||"Database dan registry berhasil disiapkan.")+" Token aktif hanya untuk sesi tab ini. Kembali ke Owner Control Center untuk menjalankan AI Director.")}catch(e){$("state").textContent="Gagal terhubung";$("state").className="status stop";msg(e.message)}};
+$("clear").onclick=()=>{token="";sessionStorage.removeItem("nusatek_owner_token");$("token").value="";$("state").textContent="Token dihapus";$("state").className="status";msg("Token dihapus dari sesi tab ini.")};
 $("refresh").onclick=async()=>{try{await refresh();msg("Daftar diperbarui.")}catch(e){msg(e.message)}};
 $("enqueue").onclick=async()=>{try{const data=await call("POST",{action:"enqueue",agentSlug:$("agent").value,instruction:$("instruction").value});$("instruction").value="";msg("Tugas #"+data.task.id+" berhasil masuk antrean.");await refresh()}catch(e){msg(e.message)}};
 $("tasks").onclick=async e=>{const b=e.target.closest("[data-run]");if(!b)return;b.disabled=true;try{await call("POST",{action:"run",taskId:b.dataset.run});msg("Tugas selesai dalam mode aturan.");await refresh()}catch(err){b.disabled=false;msg(err.message)}};
