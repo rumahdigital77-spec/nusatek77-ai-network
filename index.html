@@ -200,7 +200,7 @@ async function loadDirectorHistory(){
  var token=sessionStorage.getItem("nusatek_owner_token");if(!token)return;
  try{
   var data=await directorGet(null,token);directorHistory=data.runs||[];
-  if(directorHistory.length&&!directorRun)directorRun=await directorGet(directorHistory[0].id,token);
+  if(directorHistory.length&&(!directorRun||!directorRun.id))directorRun=await directorGet(directorHistory[0].id,token);
   if(cur==="cmd")draw();
  }catch(e){}
 }
