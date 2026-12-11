@@ -242,7 +242,7 @@ async function agentHealth(sql) {
   SELECT ds.status,ds.instruction,ds.updated_at,ds.run_id FROM director_run_steps ds
   WHERE ds.agent_slug=a.slug ORDER BY ds.updated_at DESC,ds.id DESC LIMIT 1
  ) s ON true ORDER BY a.slug\`;
- return agents.map(a=>({slug:a.slug,name:a.name,status:a.last_status==="running"?"working":a.last_status==="failed"?"failed":a.last_status==="completed"?"idle":"untested",lastTask:a.last_instruction||null,lastActivity:a.last_activity||null,lastRunId:a.run_id||null,lastExecutionStatus:a.last_status||null}));
+ return agents.map(a=>{const age=a.last_activity?Date.now()-new Date(a.last_activity).getTime():null;const status=a.last_status==="running"?(age!==null&&age>90000?"stale":"working"):a.last_status==="queued"?"queued":a.last_status==="failed"?"failed":a.last_status==="completed"?"idle":"untested";return {slug:a.slug,name:a.name,status,lastTask:a.last_instruction||null,lastActivity:a.last_activity||null,lastRunId:a.run_id||null,lastExecutionStatus:a.last_status||null};});
 }
 
 export default async function handler(req,res) {
