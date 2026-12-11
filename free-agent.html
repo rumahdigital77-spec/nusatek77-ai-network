@@ -91,7 +91,7 @@ async function refresh(){
  $("stopstate").className="status "+(data.emergencyStop?"stop":"ok");
  $("state").textContent="Terhubung · Free Agent Mode";$("state").className="status ok";
 }
-$("connect").onclick=async()=>{token=$("token").value.trim();try{await refresh();msg("Koneksi dan registry berhasil dibaca dari Neon.")}catch(e){$("state").textContent="Gagal terhubung";$("state").className="status stop";msg(e.message)}};
+$("connect").onclick=async()=>{token=$("token").value.trim();try{const setup=await call("POST",{action:"setup"});await refresh();msg(setup.message||"Database dan registry berhasil disiapkan.")}catch(e){$("state").textContent="Gagal terhubung";$("state").className="status stop";msg(e.message)}};
 $("clear").onclick=()=>{token="";$("token").value="";$("state").textContent="Token dihapus";$("state").className="status";msg("Token dihapus dari memori halaman.")};
 $("refresh").onclick=async()=>{try{await refresh();msg("Daftar diperbarui.")}catch(e){msg(e.message)}};
 $("enqueue").onclick=async()=>{try{const data=await call("POST",{action:"enqueue",agentSlug:$("agent").value,instruction:$("instruction").value});$("instruction").value="";msg("Tugas #"+data.task.id+" berhasil masuk antrean.");await refresh()}catch(e){msg(e.message)}};
