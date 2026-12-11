@@ -141,7 +141,7 @@ agents:["AI Agents","Pemantauan nyata 12 peran berdasarkan database, koneksi mod
  var bySlug={};(agentHealth&&agentHealth.agents||[]).forEach(function(x){bySlug[x.slug]=x});
  var cards=AG.map(function(a,i){
   var x=bySlug[["ai-director","executive-analyst","researcher","business-analyst","finance","developer","marketing","sales","operations","data-manager","auditor","security"][i]]||null;
-  var st=!agentHealth?"Belum diperiksa":!x?"Tidak ditemukan di registry":x.status==="working"?"Sedang bekerja":x.status==="failed"?"Eksekusi terakhir gagal":x.status==="idle"?"Siaga · pernah berhasil":"Terdaftar · belum diuji";
+  var st=!agentHealth?"Belum diperiksa":!x?"Tidak ditemukan di registry":x.status==="working"?"Sedang bekerja":x.status==="queued"?"Menunggu antrean":x.status==="stale"?"Aktivitas macet / kedaluwarsa":x.status==="failed"?"Eksekusi terakhir gagal":x.status==="idle"?"Siaga · pernah berhasil":"Terdaftar · belum diuji";
   var cls=!agentHealth?"w":!x||x.status==="failed"?"b":x.status==="working"?"":"w";
   var activity=x&&x.lastActivity?new Date(x.lastActivity).toLocaleString("id-ID"):"Belum ada aktivitas tercatat";
   var task=x&&x.lastTask?escHtml(x.lastTask):"Belum ada tugas tercatat";
