@@ -1,6 +1,6 @@
 
 import { neon } from "@neondatabase/serverless";
-import { authorized } from "./_lib/owner-auth.js";
+import { authorized } from "../lib/owner-auth.js";
 
 const MODEL = "openai/gpt-oss-20b";
 const AGENTS = [
