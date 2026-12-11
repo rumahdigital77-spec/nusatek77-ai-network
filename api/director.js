@@ -135,7 +135,7 @@ async function createRun(sql,instruction,documentIds=[]) {
   if (await isStopped(sql)) { const e=new Error("Emergency Stop aktif. Tugas baru ditolak.");e.statusCode=423;throw e; }
   const [run]=await sql`INSERT INTO director_runs(instruction,status,model_id) VALUES (${instruction},'planning',${MODEL}) RETURNING id`;
   try {
-    const selectedIds=[...new Set((Array.isArray(documentIds)?documentIds:[]).map(String).filter(x=>/^\\d+$/.test(x)))].slice(0,5);
+    const selectedIds=[...new Set((Array.isArray(documentIds)?documentIds:[]).map(String).filter(x=>/^\d+$/.test(x)))].slice(0,5);
     const attached=[];
     for (const docId of selectedIds) {
       const [doc]=await sql`SELECT id,file_name,extracted_text FROM knowledge_documents WHERE id=${docId}`;
@@ -187,7 +187,7 @@ async function processRun(sql,id) {
       const result=await modelCall(
         "Anda adalah "+agent[1]+", agen spesialis NUSATEK 77. Kerjakan hanya peran Anda. Gunakan bahasa Indonesia. Jangan mengarang angka, data keuangan, nama kompetitor, fakta internal, atau hasil pemeriksaan yang tidak diberikan. Jika bukti tidak tersedia, tulis 'Belum tersedia' dan sebutkan data yang dibutuhkan. Jangan melakukan tindakan eksternal atau perubahan sistem. Berikan temuan, analisis, risiko, dan rekomendasi.",
         "Instruksi utama Owner:\n"+run.instruction+"\n\nPenugasan Anda:\n"+step.instruction+
-        "\n\nDokumen Owner yang menjadi sumber analisis:\n"+(run.source_context||"Tidak ada dokumen terlampir.")+"\n\nBatas data: aplikasi belum menghubungkan rekening, transaksi, CRM, dokumen, atau sumber operasional bisnis. Jangan menyatakan telah membaca sumber tersebut. Tandai asumsi dan keterbatasan.",
+        "\n\nDokumen Owner yang menjadi sumber analisis:\n"+(run.source_context||"Tidak ada dokumen terlampir.")+"\n\nBatas data: aplikasi belum menghubungkan rekening, transaksi, CRM, atau sumber operasional lain. Dokumen yang dipilih Owner dan dilampirkan pada run ini adalah sumber yang boleh dianalisis. Jangan mengaku membaca dokumen yang tidak dilampirkan. Tandai asumsi dan keterbatasan.",
         650
       );
       if (await isStopped(sql)) {
