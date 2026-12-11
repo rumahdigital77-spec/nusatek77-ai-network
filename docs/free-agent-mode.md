@@ -9,13 +9,13 @@ Agen tidak mengirim pesan, menerbitkan konten, melakukan pembayaran, menghapus d
 1. Verifikasi project Neon dan region database benar-benar Singapore (sin1); nama environment variable bukan bukti region.
 2. Pastikan DATABASE_URL tersedia sebagai environment variable server-side Preview.
 3. Buat token Owner acak minimal 32 byte dan simpan di Vercel sebagai NUSATEK_OWNER_TOKEN untuk Preview. Jangan masukkan token ke GitHub, browser, atau chat.
-4. Jalankan SQL db/migrations/001_free_agent_mode.sql pada database yang sudah diverifikasi. Migration bersifat additive.
-5. Deploy Preview dari branch ini dan uji endpoint menggunakan header Authorization: Bearer <NUSATEK_OWNER_TOKEN> melalui alat HTTP aman.
-6. Uji GET registry, enqueue, run, stop, dan resume.
-7. Setelah seluruh tes dan tinjauan keamanan, minta persetujuan Owner sebelum merge/deploy Production.
+4. Buka halaman `/free-agent.html` pada Preview, masukkan token Owner, lalu tekan **Hubungkan & periksa status**. Tombol ini menjalankan bootstrap skema Neon secara idempotent dan mendaftarkan 12 agen; SQL migration di repository tetap tersedia sebagai opsi manual.
+5. Uji GET registry, enqueue, run, stop, dan resume dari halaman Preview.
+6. Setelah seluruh tes dan tinjauan keamanan, minta persetujuan Owner sebelum merge/deploy Production.
 
 ## Endpoint
-- GET /api/free-agents — daftar agen dan 50 tugas terakhir.
+- POST dengan action=setup — siapkan tabel Neon dan registry 12 agen (idempotent; token Owner wajib).
+- GET /api/free-agents — daftar agen, 50 tugas terakhir, dan 50 jejak audit.
 - POST dengan action=enqueue, agentSlug, instruction — antrekan tugas.
 - POST dengan action=run, taskId — hasilkan output berbasis aturan.
 - POST dengan action=stop atau resume — Emergency Stop server-side.
