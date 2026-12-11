@@ -25,6 +25,18 @@ function authorized(req) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+async function setupDatabase(sql) {
+  await sql`CREATE TABLE IF NOT EXISTS agent_registry (slug text PRIMARY KEY, name text NOT NULL, description text NOT NULL, ordinal integer NOT NULL UNIQUE, enabled boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now())`;
+  await sql`CREATE TABLE IF NOT EXISTS system_control (id integer PRIMARY KEY CHECK (id = 1), emergency_stop boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now())`;
+  await sql`CREATE TABLE IF NOT EXISTS agent_tasks (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, agent_slug text NOT NULL REFERENCES agent_registry(slug), instruction text NOT NULL CHECK (char_length(instruction) BETWEEN 1 AND 4000), status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','completed','cancelled')), result text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`;
+  await sql`CREATE INDEX IF NOT EXISTS agent_tasks_status_created_idx ON agent_tasks(status, created_at DESC)`;
+  await sql`CREATE TABLE IF NOT EXISTS agent_audit_events (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, actor text NOT NULL, action text NOT NULL, detail text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`;
+  for (const [ordinal, agent] of AGENTS.entries()) {
+    await sql`INSERT INTO agent_registry(slug, name, description, ordinal) VALUES (${agent[0]}, ${agent[1]}, ${agent[2]}, ${ordinal + 1}) ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, ordinal = EXCLUDED.ordinal`;
+  }
+  await sql`INSERT INTO system_control(id, emergency_stop) VALUES (1, false) ON CONFLICT (id) DO NOTHING`;
+  await sql`INSERT INTO agent_audit_events(actor, action, detail) VALUES ('owner', 'database-initialized', 'Skema Free Agent Mode disiapkan oleh Owner')`;
+}
 function agentOutput(slug, instruction) {
   const task = String(instruction || "").trim().slice(0, 4000);
   const guidance = {
@@ -52,6 +64,11 @@ export default async function handler(req, res) {
   if (!process.env.DATABASE_URL) return res.status(503).json({ error: "Neon DATABASE_URL is not configured" });
   try {
     const sql = neon(process.env.DATABASE_URL);
+    const body = req.method === "POST" ? (typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {})) : {};
+    if (body.action === "setup") {
+      await setupDatabase(sql);
+      return res.status(200).json({ ok: true, setup: true, message: "Neon database siap; 12 agent terdaftar." });
+    }
     const [control] = await sql`SELECT emergency_stop FROM system_control WHERE id = 1`;
     if (req.method === "GET") {
       const agents = await sql`SELECT slug, name, description, enabled FROM agent_registry ORDER BY ordinal`;
@@ -59,7 +76,6 @@ export default async function handler(req, res) {
       const audit = await sql`SELECT id, actor, action, detail, created_at FROM agent_audit_events ORDER BY created_at DESC LIMIT 50`;
       return res.status(200).json({ mode: "free-rule-based", emergencyStop: !!control?.emergency_stop, agents, tasks, audit });
     }
-    const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
     if (body.action === "stop" || body.action === "resume") {
       await sql`UPDATE system_control SET emergency_stop = ${body.action === "stop"}, updated_at = now() WHERE id = 1`;
       await sql`INSERT INTO agent_audit_events(actor, action, detail) VALUES ('owner', ${"emergency-" + body.action}, 'Owner mengubah Emergency Stop')`;
