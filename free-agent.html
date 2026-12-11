@@ -22,11 +22,11 @@ a{color:var(--teal)}.notice{border-left:4px solid var(--amber);padding:9px 12px;
 </head>
 <body><main>
 <div class="top"><div><h1>NUSATEK 77 · Free Agent Mode</h1><div class="muted">Otorisasi Owner dan status 12 agen</div></div><a href="/">Kembali ke Owner Control Center</a></div>
-<div class="notice"><b>Catatan penting:</b> Panel ini menyiapkan registry Neon dan antrean Free Agent Mode berbasis aturan. Untuk eksekusi AI Director, gunakan Owner Control Center setelah menghubungkan token. AI Director memakai Groq Free Tier setelah Owner memasang GROQ_API_KEY di Vercel Preview. Tetap pada Free Tier; jangan upgrade atau menambahkan metode pembayaran. Jika kuota habis, tugas berhenti tanpa fallback berbayar.</div>
+<div class="notice"><b>Catatan penting:</b> Panel ini menyiapkan registry Neon dan antrean Free Agent Mode berbasis aturan. Untuk mengakses seluruh kontrol Owner, login satu kali. Sesi aman berlaku 30 hari pada browser/perangkat ini. AI Director memakai Groq Free Tier setelah Owner memasang GROQ_API_KEY di Vercel Preview. Tetap pada Free Tier; jangan upgrade atau menambahkan metode pembayaran. Jika kuota habis, tugas berhenti tanpa fallback berbayar.</div>
 <div class="card">
-<h2>Otorisasi Owner</h2>
-<div class="field"><label for="token">Token Owner (disimpan sementara pada sesi tab ini)</label><input id="token" type="password" autocomplete="off" placeholder="Masukkan NUSATEK_OWNER_TOKEN"></div>
-<div class="row"><button class="primary" id="connect">Hubungkan & periksa status</button><button id="clear">Hapus token dari sesi tab</button><span id="state" class="status">Belum terhubung</span></div><div id="message" role="status"></div>
+<h2>Login Owner</h2>
+<div class="field"><label for="token">Token Owner</label><input id="token" type="password" autocomplete="off" placeholder="Masukkan token Owner"></div>
+<div class="row"><button class="primary" id="connect">Login & hubungkan</button><button id="clear">Logout</button><span id="state" class="status">Belum login</span></div><div id="message" role="status"></div><p class="muted">Token hanya dikirim saat login melalui HTTPS. Browser menerima cookie HttpOnly; token tidak disimpan di localStorage atau sessionStorage.</p>
 </div>
 <div class="grid">
 <section class="card"><h2>12 agen terdaftar</h2><div id="agents" class="agentgrid"><div class="muted">Hubungkan untuk memuat registry dari Neon.</div></div></section>
@@ -39,15 +39,14 @@ a{color:var(--teal)}.notice{border-left:4px solid var(--amber);padding:9px 12px;
 </section>
 <section class="card"><div class="row"><div class="grow"><h2 style="margin:0">Antrean dan hasil tugas</h2><div class="muted">Tugas disimpan di Neon. Hasil mode gratis berupa checklist/kerangka, bukan analisis LLM.</div></div><button id="refresh">Perbarui daftar</button></div><div id="tasks" style="margin-top:12px" class="muted">Belum dimuat.</div></section>
 <section class="card"><h2>Jejak audit sistem</h2><div class="muted">Riwayat pembuatan tugas, eksekusi agen, dan perubahan Emergency Stop.</div><div id="audit" style="margin-top:10px" class="muted">Belum dimuat.</div></section>
-<p class="muted">Keamanan: token hanya disimpan di sessionStorage untuk sesi tab ini agar Owner Control Center dapat mengirim tugas. Token tidak masuk ke GitHub atau localStorage; gunakan Hapus token setelah selesai.</p>
+<p class="muted">Keamanan: sesi Owner memakai cookie HttpOnly, Secure, dan SameSite. Masa berlaku 30 hari; Logout mengakhiri sesi pada browser ini.</p>
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let token="",registry=[];
+let registry=[];
 function msg(s){$("message").textContent=s}
 async function call(method="GET",body=null){
- if(!token)throw new Error("Masukkan token Owner terlebih dahulu.");
- const r=await fetch("/api/free-agents",{method,headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,cache:"no-store"});
+ const r=await fetch("/api/free-agents",{method,credentials:"same-origin",headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,cache:"no-store"});
  const data=await r.json().catch(()=>({error:"Respons server tidak valid"}));
  if(!r.ok)throw new Error(data.error||("HTTP "+r.status));
  return data;
@@ -91,11 +90,13 @@ async function refresh(){
  $("stopstate").className="status "+(data.emergencyStop?"stop":"ok");
  $("state").textContent="Terhubung · Free Agent Mode";$("state").className="status ok";
 }
-$("connect").onclick=async()=>{token=$("token").value.trim();try{const setup=await call("POST",{action:"setup"});await refresh();sessionStorage.setItem("nusatek_owner_token",token);msg((setup.message||"Database dan registry berhasil disiapkan.")+" Token aktif hanya untuk sesi tab ini. Kembali ke Owner Control Center untuk menjalankan AI Director.")}catch(e){$("state").textContent="Gagal terhubung";$("state").className="status stop";msg(e.message)}};
-$("clear").onclick=()=>{token="";sessionStorage.removeItem("nusatek_owner_token");$("token").value="";$("state").textContent="Token dihapus";$("state").className="status";msg("Token dihapus dari sesi tab ini.")};
+$("connect").onclick=async()=>{const token=$("token").value.trim();if(!token){msg("Masukkan token Owner.");return}try{const login=await fetch("/api/owner-session",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({token}),cache:"no-store"});const auth=await login.json().catch(()=>({error:"Respons login tidak valid"}));$("token").value="";if(!login.ok)throw new Error(auth.error||("HTTP "+login.status));const setup=await call("POST",{action:"setup"});await refresh();$("state").textContent="Login aktif · 30 hari";$("state").className="status ok";msg((setup.message||"Neon database siap.")+" Sesi aman tersimpan di browser ini. Buka Owner Control Center.");}catch(e){$("state").textContent="Login gagal";$("state").className="status stop";msg(e.message)}};
+$("clear").onclick=async()=>{try{await fetch("/api/owner-session",{method:"DELETE",credentials:"same-origin",cache:"no-store"})}finally{$("token").value="";$("state").textContent="Logout";$("state").className="status";msg("Sesi Owner diakhiri.");location.href="/free-agent.html"}};
 $("refresh").onclick=async()=>{try{await refresh();msg("Daftar diperbarui.")}catch(e){msg(e.message)}};
 $("enqueue").onclick=async()=>{try{const data=await call("POST",{action:"enqueue",agentSlug:$("agent").value,instruction:$("instruction").value});$("instruction").value="";msg("Tugas #"+data.task.id+" berhasil masuk antrean.");await refresh()}catch(e){msg(e.message)}};
 $("tasks").onclick=async e=>{const b=e.target.closest("[data-run]");if(!b)return;b.disabled=true;try{await call("POST",{action:"run",taskId:b.dataset.run});msg("Tugas selesai dalam mode aturan.");await refresh()}catch(err){b.disabled=false;msg(err.message)}};
 $("stop").onclick=async()=>{if(!confirm("Aktifkan Emergency Stop untuk Free Agent Mode?"))return;try{await call("POST",{action:"stop"});await refresh();msg("Emergency Stop aktif.")}catch(e){msg(e.message)}};
 $("resume").onclick=async()=>{try{await call("POST",{action:"resume"});await refresh();msg("Free Agent Mode dapat menerima tugas lagi.")}catch(e){msg(e.message)}};
+checkSession();
+async function checkSession(){try{const r=await fetch("/api/owner-session",{credentials:"same-origin",cache:"no-store"});const d=await r.json();if(d.authenticated){$("state").textContent="Login aktif · 30 hari";$("state").className="status ok";await refresh();msg("Sesi Owner masih aktif. Tidak perlu login ulang.");}}catch(e){}}
 </script></body></html>
