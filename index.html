@@ -142,7 +142,7 @@ agents:["AI Agents","Pemantauan nyata 12 peran berdasarkan database, koneksi mod
  var cards=AG.map(function(a,i){
   var x=bySlug[["ai-director","executive-analyst","researcher","business-analyst","finance","developer","marketing","sales","operations","data-manager","auditor","security"][i]]||null;
   var st=!agentHealth?"Belum diperiksa":!x?"Tidak ditemukan di registry":x.status==="working"?"Sedang bekerja":x.status==="queued"?"Menunggu antrean":x.status==="stale"?"Aktivitas macet / kedaluwarsa":x.status==="failed"?"Eksekusi terakhir gagal":x.status==="idle"?"Siaga · pernah berhasil":"Terdaftar · belum diuji";
-  var cls=!agentHealth?"w":!x||x.status==="failed"?"b":x.status==="working"?"":"w";
+  var cls=!agentHealth?"w":!x||x.status==="failed"||x.status==="stale"?"b":x.status==="working"?"":x.status==="queued"?"w":"w";
   var activity=x&&x.lastActivity?new Date(x.lastActivity).toLocaleString("id-ID"):"Belum ada aktivitas tercatat";
   var task=x&&x.lastTask?escHtml(x.lastTask):"Belum ada tugas tercatat";
   return C("",'<div class="ah"><div class="av" style="background:'+MC[a[3]]+'">'+a[1].slice(0,2)+'</div><div><strong>'+String(i+1).padStart(2,"0")+' '+a[0]+'</strong><small>Peran: '+a[1]+' · Model bersama: '+a[3]+'</small></div></div><p class="meta" style="margin:0 0 8px">'+a[2]+'</p><div style="margin:8px 0">'+tg(st,cls)+'</div><small>Tugas terakhir: '+task+'</small><small style="display:block;margin-top:5px">Aktivitas: '+activity+'</small><div style="display:flex;justify-content:flex-end;align-items:center;margin-top:10px"><button class="btn sm" data-act="assign" data-n="'+i+'">Beri tugas</button></div>');
