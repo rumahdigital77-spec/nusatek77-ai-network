@@ -92,6 +92,8 @@ async function ensureSchema(sql) {
     model_id text NOT NULL, plan jsonb, report text, error text,
     created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
   )`;
+  await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS source_context text NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS source_document_ids jsonb NOT NULL DEFAULT '[]'::jsonb`;
   await sql`CREATE TABLE IF NOT EXISTS director_run_steps (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     run_id bigint NOT NULL REFERENCES director_runs(id),
@@ -115,7 +117,7 @@ async function isStopped(sql) {
   return !!c?.emergency_stop;
 }
 async function loadRun(sql,id) {
-  const [run]=await sql`SELECT id,instruction,status,model_id,plan,report,error,created_at,updated_at FROM director_runs WHERE id=${String(id)}`;
+  const [run]=await sql`SELECT id,instruction,status,model_id,plan,report,error,source_document_ids,created_at,updated_at FROM director_runs WHERE id=${String(id)}`;
   if (!run) return null;
   const steps=await sql`SELECT s.id,s.agent_slug,a.name AS agent_name,s.instruction,s.status,s.result,s.error,s.created_at,s.updated_at
     FROM director_run_steps s JOIN agent_registry a ON a.slug=s.agent_slug
@@ -128,21 +130,28 @@ async function cancelPending(sql,id,status,reason) {
   await sql`UPDATE director_runs SET status=${status},error=${reason},updated_at=now()
     WHERE id=${String(id)} AND status NOT IN ('completed','failed','cancelled','stopped')`;
 }
-async function createRun(sql,instruction) {
+async function createRun(sql,instruction,documentIds=[]) {
   if (!instruction || instruction.length>4000) { const e=new Error("Instruksi wajib 1–4.000 karakter.");e.statusCode=400;throw e; }
   if (await isStopped(sql)) { const e=new Error("Emergency Stop aktif. Tugas baru ditolak.");e.statusCode=423;throw e; }
   const [run]=await sql`INSERT INTO director_runs(instruction,status,model_id) VALUES (${instruction},'planning',${MODEL}) RETURNING id`;
   try {
+    const selectedIds=[...new Set((Array.isArray(documentIds)?documentIds:[]).map(String).filter(x=>/^\\d+$/.test(x)))].slice(0,5);
+    const attached=[];
+    for (const docId of selectedIds) {
+      const [doc]=await sql`SELECT id,file_name,extracted_text FROM knowledge_documents WHERE id=${docId}`;
+      if (doc) attached.push(doc);
+    }
+    const sourceContext=attached.map(d=>"### DOKUMEN: "+d.file_name+" (ID "+d.id+")\n"+d.extracted_text).join("\n\n").slice(0,25000);
     const roles=AGENTS.map(a=>({agentSlug:a[0],name:a[1],capability:a[2]}));
     const raw=await modelCall(
       "Anda adalah AI Director NUSATEK 77. Buat rencana dan delegasi analisis saja. Dilarang mengarang data, mengaku membaca database, melakukan tindakan eksternal, mengirim pesan, mengubah sistem, menghapus data, atau membelanjakan uang. Pilih agen relevan. Balas JSON valid saja.",
-      "Instruksi Owner:\n"+instruction+"\n\nDaftar agen:\n"+JSON.stringify(roles)+"\n\nBuat 3–5 penugasan saling melengkapi (boleh kurang untuk tugas sederhana). Setiap tugas spesifik dan menyebutkan data yang dibutuhkan jika sumber internal tidak tersedia. Format: {\"tasks\":[{\"agentSlug\":\"slug-resmi\",\"instruction\":\"instruksi agen\"}]}. Gunakan slug persis dari daftar.",
+      "Instruksi Owner:\n"+instruction+"\n\nDokumen yang dilampirkan:\n"+(sourceContext||"Tidak ada dokumen terlampir.")+"\n\nDaftar agen:\n"+JSON.stringify(roles)+"\n\nBuat 3–5 penugasan saling melengkapi (boleh kurang untuk tugas sederhana). Setiap tugas spesifik dan menyebutkan data yang dibutuhkan jika sumber internal tidak tersedia. Jika dokumen tersedia, prioritaskan analisis berbasis dokumen dan cantumkan nama dokumen. Format: {\"tasks\":[{\"agentSlug\":\"slug-resmi\",\"instruction\":\"instruksi agen\"}]}. Gunakan slug persis dari daftar.",
       700
     );
     const tasks=parsePlan(raw);
     for (const t of tasks) await sql`INSERT INTO director_run_steps(run_id,agent_slug,instruction,status)
       VALUES (${String(run.id)},${t.agentSlug},${t.instruction},'queued')`;
-    await sql`UPDATE director_runs SET status='running',plan=${JSON.stringify({tasks,planner:"AI Director"})}::jsonb,updated_at=now() WHERE id=${String(run.id)}`;
+    await sql`UPDATE director_runs SET status='running',plan=${JSON.stringify({tasks,planner:"AI Director"})}::jsonb,source_context=${sourceContext},source_document_ids=${JSON.stringify(attached.map(d=>String(d.id)))}::jsonb,updated_at=now() WHERE id=${String(run.id)}`;
     await sql`INSERT INTO agent_messages(run_id,from_agent_slug,to_agent_slug,message)
       VALUES (${String(run.id)},'ai-director','ai-director',${"Rencana delegasi dibuat untuk "+tasks.length+" agen."})`;
     await sql`INSERT INTO agent_audit_events(actor,action,detail)
@@ -155,7 +164,7 @@ async function createRun(sql,instruction) {
 }
 async function processRun(sql,id) {
   if (await isStopped(sql)) { await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id); }
-  const [run]=await sql`SELECT id,instruction,status,updated_at FROM director_runs WHERE id=${String(id)}`;
+  const [run]=await sql`SELECT id,instruction,status,source_context,updated_at FROM director_runs WHERE id=${String(id)}`;
   if (!run) { const e=new Error("Run AI Director tidak ditemukan.");e.statusCode=404;throw e; }
   if (["completed","failed","cancelled","stopped"].includes(run.status)) return loadRun(sql,id);
   if (run.status==="synthesizing" && new Date(run.updated_at).getTime()<Date.now()-45000) {
@@ -178,7 +187,7 @@ async function processRun(sql,id) {
       const result=await modelCall(
         "Anda adalah "+agent[1]+", agen spesialis NUSATEK 77. Kerjakan hanya peran Anda. Gunakan bahasa Indonesia. Jangan mengarang angka, data keuangan, nama kompetitor, fakta internal, atau hasil pemeriksaan yang tidak diberikan. Jika bukti tidak tersedia, tulis 'Belum tersedia' dan sebutkan data yang dibutuhkan. Jangan melakukan tindakan eksternal atau perubahan sistem. Berikan temuan, analisis, risiko, dan rekomendasi.",
         "Instruksi utama Owner:\n"+run.instruction+"\n\nPenugasan Anda:\n"+step.instruction+
-        "\n\nBatas data: aplikasi belum menghubungkan rekening, transaksi, CRM, dokumen, atau sumber operasional bisnis. Jangan menyatakan telah membaca sumber tersebut. Tandai asumsi dan keterbatasan.",
+        "\n\nDokumen Owner yang menjadi sumber analisis:\n"+(run.source_context||"Tidak ada dokumen terlampir.")+"\n\nBatas data: aplikasi belum menghubungkan rekening, transaksi, CRM, dokumen, atau sumber operasional bisnis. Jangan menyatakan telah membaca sumber tersebut. Tandai asumsi dan keterbatasan.",
         650
       );
       if (await isStopped(sql)) {
@@ -270,7 +279,7 @@ export default async function handler(req,res) {
  }
 
     if (body.action==="execute") {
-      const run=await createRun(sql,String(body.instruction||"").trim());
+      const run=await createRun(sql,String(body.instruction||"").trim(),body.documentIds||[]);
       return res.status(202).json(run);
     }
     if (body.action==="process") {
