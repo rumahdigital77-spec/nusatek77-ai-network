@@ -9,6 +9,8 @@ Belum ada backend, database, atau autentikasi.
 
 ## Isi repository
 - `index.html` : mockup Owner Control Center (satu file, tanpa build)
+- `manifest.webmanifest`, `sw.js`, `icons/` : PWA agar bisa dipasang di HP dan komputer
+- `docs/PWA-dan-APK.md` : cara memasang PWA dan membuat APK
 - `vercel.json` : konfigurasi deploy statis dan header keamanan
 - `docs/architecture/` : ringkasan blueprint
 - `.env.example` : daftar variabel lingkungan untuk tahap berikutnya (kosong)
