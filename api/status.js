@@ -6,7 +6,9 @@ module.exports = async function handler(req, res) {
     database: "not_configured",
     ownerLogin: process.env.NUSATEK_OWNER_TOKEN ? "configured" : "needs_configuration",
     aiDirector: process.env.GROQ_API_KEY || process.env.AI_GATEWAY_API_KEY ? "configured" : "needs_provider_key",
-    agentsRegistered: 12,
+    agentRolesDefined: 12,
+    agentWorkersActive: 0,
+    agentRuntime: "not_implemented",
     checkedAt: new Date().toISOString()
   };
   try {
