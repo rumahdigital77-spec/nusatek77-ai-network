@@ -59,7 +59,14 @@ Branch: `feature/ai-director-execution`
 - Tombol Command Center menggunakan API, bukan lagi notifikasi lokal.
 - Emergency Stop pada dashboard menggunakan endpoint server-side yang sama dengan Free Agent Mode.
 - Semua 12 peran memakai satu model bersama `meta/muse-ember-1.1`; bukan 12 model/akun terpisah.
-- Model ini dipilih karena promosi gratis sementara dan klaim ZDR/No Prompt Training. Implementasi berhenti pada awal 15 Desember 2026 UTC; tidak ada fallback berbayar.
+- Model runtime diubah menjadi Groq Free Tier (openai/gpt-oss-20b) karena AI Gateway meminta metode pembayaran meskipun model terdaftar gratis. Implementasi menunggu GROQ_API_KEY dari Owner; tidak ada fallback berbayar.
 - Dashboard tetap menandai angka bisnis yang belum berasal dari sumber data sebagai contoh. Database belum memiliki integrasi rekening, transaksi, CRM, dan dokumen operasional.
-- Deployment Preview berhasil dibuat dan endpoint API menolak request tanpa token Owner (HTTP 401). Pengujian eksekusi ber-token dan inferensi model masih menunggu uji Owner pada Preview.
+- Deployment Preview berhasil dibuat dan endpoint API menolak request tanpa token Owner (HTTP 401). Pengujian eksekusi ber-token dan inferensi model masih menunggu GROQ_API_KEY dari Owner pada Preview.
 - Production `main` dan domain `nusatek77.vercel.app` tidak diubah.
+
+
+### Pembaruan provider gratis
+- Pengujian Vercel AI Gateway dari akun Vercel menghasilkan HTTP 403 dan meminta kartu pembayaran untuk mengaktifkan kredit AI gratis. Tidak ada kartu atau metode pembayaran yang ditambahkan.
+- API Director kini memakai Groq Free Tier (openai/gpt-oss-20b) jika GROQ_API_KEY tersedia. Tanpa key, API menolak run dengan instruksi setup; tidak ada simulasi sukses atau fallback berbayar.
+- Owner perlu membuat key melalui Groq Console dan menambahkannya sebagai environment variable GROQ_API_KEY pada target Preview di Vercel. Jangan menaruh key di chat, browser, atau repository.
+- Groq mendokumentasikan batas kuota Free Tier dan kontrol Zero Data Retention. Periksa Data Controls sebelum mengirim data bisnis; jangan kirim kredensial atau data pribadi sensitif.
