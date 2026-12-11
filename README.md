@@ -11,11 +11,12 @@ Pusat kendali multi-agent NUSATEK 77. Owner adalah administrator dan pemegang pe
 - Perubahan ini berada di branch Preview; Production/main belum diubah.
 
 ## Model dan biaya
-- Model Preview: `meta/muse-ember-1.1` melalui Vercel AI Gateway OIDC.
-- Model tersebut dipublikasikan gratis sampai 15 Desember 2026. Kode memiliki cutoff lebih awal pada 15 Desember UTC agar tidak beralih ke billing; setelah cutoff, pemanggilan model ditolak.
-- Tidak ada fallback ke model berbayar.
-- Promosi model menyatakan Zero Data Retention dan No Prompt Training. Jangan kirim password, token, atau data pribadi sensitif.
-- Model yang sama dipakai oleh semua peran agen. Model dan promosi dapat berubah; cek ulang sebelum mengaktifkan model baru.
+- Model Preview: `openai/gpt-oss-20b` melalui Groq API.
+- Runtime memerlukan `GROQ_API_KEY` yang disimpan sebagai environment variable server-side di Vercel Preview.
+- Gunakan Groq Free Tier saja. Jangan upgrade ke Developer/PayGo dan jangan tambahkan metode pembayaran.
+- Batas kuota berlaku; jika key atau kuota tidak tersedia, run berhenti. Tidak ada fallback ke model berbayar.
+- Groq menyatakan inference tidak disimpan secara default; log sementara untuk reliabilitas/penyalahgunaan dapat disimpan hingga 30 hari. Owner dapat mengaktifkan Zero Data Retention pada Data Controls. Jangan kirim password, token, atau data pribadi sensitif.
+- Model yang sama dipakai oleh semua peran agen; bukan 12 model terpisah.
 
 ## Batasan data dan kewenangan
 - Database saat ini belum menghubungkan rekening bank, transaksi, akuntansi, CRM, file bisnis, atau sumber operasional. Laporan arus kas/kompetitor tidak boleh dianggap sebagai audit atau laporan aktual tanpa sumber data.
@@ -26,7 +27,7 @@ Pusat kendali multi-agent NUSATEK 77. Owner adalah administrator dan pemegang pe
 ## Teknologi
 - Hosting: Vercel.
 - Database: Neon PostgreSQL melalui Vercel Marketplace. Region Singapore harus diverifikasi dari Neon Console.
-- AI: Vercel AI Gateway dengan OIDC; tidak menyimpan API key provider di browser.
+- AI: Groq API Free Tier; API key hanya di environment server-side, tidak pernah di browser atau GitHub.
 - Supabase tidak digunakan.
 - Project ini terpisah dari KMS dan KonsiKu.
 
@@ -41,4 +42,4 @@ Pusat kendali multi-agent NUSATEK 77. Owner adalah administrator dan pemegang pe
 - `.env.example`: nama environment variables tanpa nilai rahasia.
 
 ## Pengujian dan rilis
-Uji di Preview terlebih dahulu: koneksi Owner, bootstrap Neon, AI Gateway OIDC, eksekusi run, hasil per agen, laporan akhir, Emergency Stop, dan pemulihan. Jangan merge atau deploy ke Production sebelum pengujian serta persetujuan eksplisit Owner.
+Uji di Preview terlebih dahulu: koneksi Owner, bootstrap Neon, GROQ_API_KEY, eksekusi run, hasil per agen, laporan akhir, Emergency Stop, dan pemulihan. Jangan merge atau deploy ke Production sebelum pengujian serta persetujuan eksplisit Owner.
