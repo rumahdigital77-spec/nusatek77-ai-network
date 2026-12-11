@@ -208,7 +208,7 @@ async function uploadKnowledgeFiles(files){
  finally{knowledgeBusy=false;if(cur==="know")draw()}
 }
 async function deleteKnowledgeDocument(id){
- if(!ownerConnected||!/^\\d+$/.test(String(id)))return;
+ if(!ownerConnected||!/^\d+$/.test(String(id)))return;
  if(!confirm("Hapus dokumen ini dari Knowledge Center?"))return;
  try{
   var r=await fetch("/api/documents",{method:"DELETE",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:id}),cache:"no-store"});
