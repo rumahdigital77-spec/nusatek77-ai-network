@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { timingSafeEqual } from "node:crypto";
+import { authorized } from "./_lib/owner-auth.js";
 
 const AGENTS = [
   ["ai-director","AI Director","Koordinasi instruksi Owner dan pembagian tugas"],
@@ -16,14 +16,6 @@ const AGENTS = [
   ["security","AI Security","Pemeriksaan keamanan dan akses"]
 ];
 
-function authorized(req) {
-  const expected = process.env.NUSATEK_OWNER_TOKEN || "";
-  const auth = req.headers.authorization || "";
-  const supplied = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  if (!expected || !supplied) return false;
-  const a = Buffer.from(expected), b = Buffer.from(supplied);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 
 async function setupDatabase(sql) {
   await sql`CREATE TABLE IF NOT EXISTS agent_registry (slug text PRIMARY KEY, name text NOT NULL, description text NOT NULL, ordinal integer NOT NULL UNIQUE, enabled boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now())`;
