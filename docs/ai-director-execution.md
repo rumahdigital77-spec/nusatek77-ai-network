@@ -10,13 +10,14 @@
 7. `GET /api/director?runId=...` membaca run dan hasilnya. Riwayat juga tercatat di `agent_audit_events`.
 
 ## Model gratis dan batas biaya
-- Model Preview: `meta/muse-ember-1.1` melalui endpoint Chat Completions AI Gateway.
-- Vercel mengautentikasi deployment melalui OIDC token. Tidak ada API key model di browser.
-- Promosi gratis diumumkan sampai 15 Desember 2026. Implementasi menghentikan permintaan pada awal 15 Desember UTC sebagai cutoff konservatif. Tidak ada fallback ke model berbayar.
-- Jika OIDC tidak tersedia, model menolak permintaan, atau promosi berakhir, run gagal dengan status yang terlihat. Sistem tidak mengarang hasil.
+- Model Preview: `openai/gpt-oss-20b` melalui Groq API yang kompatibel dengan OpenAI.
+- Owner perlu membuat API key di [Groq Console](https://console.groq.com/keys) lalu menambahkannya sebagai `GROQ_API_KEY` pada Vercel Project → Settings → Environment Variables, target Preview.
+- Tetap pada Groq Free Tier. Jangan upgrade ke Developer/PayGo dan jangan menambahkan metode pembayaran. API key tidak boleh dikirim ke chat, browser, atau GitHub.
+- Free Tier memiliki batas request/token; jika kuota tercapai, API mengembalikan error dan run berhenti. Tidak ada fallback berbayar.
+- Eksekusi membatasi 3–5 agen relevan per perintah dan menjalankan satu agen per request untuk mengurangi lonjakan kuota.
 
 ## Privasi dan batasan
-- Promosi Meta Muse Ember 1.1 menyatakan Zero Data Retention dan No Prompt Training. Tetap jangan kirim password, token, data pribadi sensitif, atau rahasia perusahaan.
+- Groq menyatakan input/output inference tidak disimpan secara default; log sementara untuk reliabilitas atau penyalahgunaan dapat disimpan hingga 30 hari. Owner dapat mengaktifkan Zero Data Retention di Data Controls. Tetap jangan kirim password, token, atau data pribadi sensitif.
 - Model menerima instruksi Owner dan konteks peran agen. Backend belum membaca rekening, transaksi, CRM, dokumen, atau data operasional perusahaan.
 - Karena itu, AI Finance hanya dapat menyusun analisis berdasarkan data yang diberikan dan menyebutkan data yang belum tersedia; ia tidak boleh mengklaim telah membaca arus kas aktual.
 - Agen tidak memiliki alat untuk pembayaran, menghapus data, mengirim email, mempublikasikan konten, atau mengubah konfigurasi.
