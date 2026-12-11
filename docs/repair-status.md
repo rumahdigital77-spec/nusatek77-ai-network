@@ -46,3 +46,20 @@ Repository saat ini adalah website statis satu file (`index.html`), tanpa `packa
 
 ## Catatan pengamanan
 Jangan menampilkan tombol atau status seolah-olah fungsi produksi sudah aktif sebelum backend terkait benar-benar terhubung dan lulus pengujian. Jangan menaruh API key atau password di source code, browser, atau chat.
+
+
+## Addendum — implementasi AI Director di branch Preview
+Tanggal: 11 Desember 2026  
+Branch: `feature/ai-director-execution`
+
+- Menambahkan `api/director.js` dengan endpoint terproteksi token Owner.
+- AI Director membuat rencana delegasi, memilih agen spesialis yang relevan, lalu menjalankan satu penugasan per request agar sesuai batas serverless.
+- Menambahkan tabel Neon secara additive: `director_runs`, `director_run_steps`, dan `agent_messages`. Tabel lama dan data lama tidak dihapus.
+- Hasil agen, laporan akhir, dan pesan kembali ke Director disimpan di Neon serta dicatat pada audit event.
+- Tombol Command Center menggunakan API, bukan lagi notifikasi lokal.
+- Emergency Stop pada dashboard menggunakan endpoint server-side yang sama dengan Free Agent Mode.
+- Semua 12 peran memakai satu model bersama `meta/muse-ember-1.1`; bukan 12 model/akun terpisah.
+- Model ini dipilih karena promosi gratis sementara dan klaim ZDR/No Prompt Training. Implementasi berhenti pada awal 15 Desember 2026 UTC; tidak ada fallback berbayar.
+- Dashboard tetap menandai angka bisnis yang belum berasal dari sumber data sebagai contoh. Database belum memiliki integrasi rekening, transaksi, CRM, dan dokumen operasional.
+- Deployment Preview berhasil dibuat dan endpoint API menolak request tanpa token Owner (HTTP 401). Pengujian eksekusi ber-token dan inferensi model masih menunggu uji Owner pada Preview.
+- Production `main` dan domain `nusatek77.vercel.app` tidak diubah.
