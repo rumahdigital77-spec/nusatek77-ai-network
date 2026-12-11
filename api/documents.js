@@ -5,6 +5,8 @@ import mammoth from "mammoth";
 import * as XLSX from "xlsx";
 import { createHash } from "node:crypto";
 
+export const config = { api: { bodyParser: { sizeLimit: "4.5mb" } } };
+
 const MAX_FILE_BYTES = 2_800_000;
 const MAX_TEXT_CHARS = 80_000;
 const ALLOWED = new Set(["pdf", "docx", "txt", "csv", "xlsx"]);
@@ -14,7 +16,7 @@ function bodyOf(req) {
   return typeof req.body === "string" ? JSON.parse(req.body) : req.body;
 }
 function safeName(name) {
-  return String(name || "dokumen").replace(/[\\/\\0-\\x1f]/g, "_").slice(0, 180);
+  return String(name || "dokumen").replace(/[\/\x00-\x1f]/g, "_").slice(0, 180);
 }
 function extension(name) {
   return String(name || "").split(".").pop().toLowerCase();
@@ -76,7 +78,7 @@ export default async function handler(req, res) {
     const body = bodyOf(req);
     if (req.method === "DELETE") {
       const id = String(body.id || "");
-      if (!/^\\d+$/.test(id)) return res.status(400).json({ error: "ID dokumen tidak valid." });
+      if (!/^\d+$/.test(id)) return res.status(400).json({ error: "ID dokumen tidak valid." });
       const deleted = await sql`DELETE FROM knowledge_documents WHERE id=${id} RETURNING id,file_name`;
       if (!deleted.length) return res.status(404).json({ error: "Dokumen tidak ditemukan." });
       await sql`INSERT INTO agent_audit_events(actor,action,detail)
@@ -110,7 +112,7 @@ export default async function handler(req, res) {
       console.error("Document extraction failed", error?.message || "unknown");
       return res.status(422).json({ error: "File diterima tetapi teks gagal dibaca. Pastikan file tidak rusak atau diproteksi password." });
     }
-    extracted = String(extracted || "").replace(/\\u0000/g, "").trim().slice(0, MAX_TEXT_CHARS);
+    extracted = String(extracted || "").replace(/\u0000/g, "").trim().slice(0, MAX_TEXT_CHARS);
     if (!extracted) {
       return res.status(422).json({ error: "Teks tidak ditemukan. PDF hasil scan/gambar memerlukan OCR dan belum didukung." });
     }
