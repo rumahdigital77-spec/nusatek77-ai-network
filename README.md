@@ -4,7 +4,7 @@ Pusat kecerdasan buatan terintegrasi (multi-agent, multi-model) untuk seluruh un
 Owner adalah administrator tunggal dan pemegang persetujuan tindakan penting.
 
 ## Status
-Tahap awal: **mockup antarmuka** Owner Control Center (HTML statis, data contoh).
+Tahap awal: **mockup antarmuka** Owner Control Center (HTML statis, data kosong; isian tersimpan di browser).
 Belum ada backend, database, atau autentikasi.
 
 ## Isi repository
