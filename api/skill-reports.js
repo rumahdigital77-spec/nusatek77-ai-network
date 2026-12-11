@@ -81,10 +81,6 @@ export default async function handler(req, res) {
     });
   }
   if (!process.env.DATABASE_URL) return res.status(503).json({ error: "Neon DATABASE_URL is not configured" });
-  if (req.method !== "GET") {
-    res.setHeader("Allow", "GET");
-    return res.status(405).json({ error: "Method not allowed" });
-  }
   try {
     const sql = neon(process.env.DATABASE_URL);
     await ensureSchema(sql);
@@ -119,7 +115,7 @@ export default async function handler(req, res) {
       COUNT(*) FILTER (WHERE artifact_status='created')::int AS artifacts,
       COUNT(*) FILTER (WHERE test_status IN ('passed','failed'))::int AS operationally_tested,
       COUNT(*) FILTER (WHERE approval_status LIKE 'approved%')::int AS approved,
-      COUNT(*) FILTER (WHERE application_status='applied')::int AS applied
+      COUNT(*) FILTER (WHERE application_status IN ('applied','applied_to_agent_runtime'))::int AS applied
       FROM agent_skill_reports`;
     return res.status(200).json({ reports, dates: dates.map(x => String(x.report_date)), counts, generatedAt: new Date().toISOString() });
   } catch (error) {
