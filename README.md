@@ -1,32 +1,35 @@
 # NUSATEK 77 AI NETWORK
 
-Pusat kecerdasan buatan terintegrasi (multi-agent, multi-model) untuk seluruh unit bisnis NUSATEK 77.
-Owner adalah administrator tunggal dan pemegang persetujuan tindakan penting.
+Owner Control Center NUSATEK 77. Repository ini menggunakan Vercel Functions + Neon PostgreSQL; Supabase tidak digunakan.
 
-## Status
-Tahap awal: **mockup antarmuka** Owner Control Center (HTML statis, data kosong; isian tersimpan di browser).
-Belum ada backend, database, atau autentikasi.
+## Status implementasi
+- Frontend: HTML statis yang mempertahankan navigasi dan desain Control Center.
+- Backend: Vercel Functions di `/api/status` dan `/api/director`.
+- Database: Neon PostgreSQL melalui environment integration Vercel.
+- AI Director: Groq Chat Completions; respons kosong dan kegagalan provider ditangani sebagai error, bukan dianggap sukses.
+- Audit dan task: tabel `n77_tasks`, `n77_audit_logs`, dan `n77_system_state` dibuat otomatis saat API memeriksa database.
+- PWA: service worker tidak lagi meminta file ikon yang tidak tersedia dan tidak mengubah respons API menjadi HTML offline.
 
-## Isi repository
-- `index.html` : mockup Owner Control Center (satu file, tanpa build)
-- `manifest.webmanifest`, `sw.js`, `icons/` : PWA agar bisa dipasang di HP dan komputer
-- `docs/PWA-dan-APK.md` : cara memasang PWA dan membuat APK
-- `vercel.json` : konfigurasi deploy statis dan header keamanan
-- `docs/architecture/` : ringkasan blueprint
-- `.env.example` : daftar variabel lingkungan untuk tahap berikutnya (kosong)
+## Environment variables wajib
+Atur pada Vercel **Production dan Preview**:
+- `DATABASE_URL` atau `POSTGRES_URL` (sudah disediakan oleh integrasi Neon).
+- `NUSATEK_OWNER_TOKEN` — token rahasia Owner, simpan sebagai Sensitive.
+- `GROQ_API_KEY` — API key Groq, simpan sebagai Sensitive.
+- Opsional: `GROQ_MODEL` (default `openai/gpt-oss-20b`).
 
-## Deploy ke Vercel
-1. Import repository ini sebagai **project Vercel baru** (jangan pakai project KMS atau KonsiKu).
-2. Framework Preset: **Other**. Build Command dan Output Directory dibiarkan kosong.
-3. Deploy.
+Jangan menaruh token atau API key di HTML, GitHub, atau chat. Endpoint Director memerlukan header `Authorization: Bearer <NUSATEK_OWNER_TOKEN>`.
 
-## Keputusan yang ditetapkan
-- Hosting: Vercel. Database: Neon PostgreSQL, region Singapore (sin1).
-- AI: Vercel AI Gateway + AI SDK (GPT, Gemini, Claude).
-- **Supabase tidak digunakan sama sekali.**
-- Repository dan project terpisah dari KMS dan KonsiKu.
-- Tindakan berisiko (pembayaran, penghapusan, perubahan izin, komunikasi resmi) wajib persetujuan Owner.
+## Endpoint
+- `GET /api/status`: memeriksa koneksi Neon dan kesiapan kredensial tanpa mengungkap rahasia.
+- `POST /api/director`: menerima `{ "instruction": "..." }`, menyimpan task dan audit ke Neon, lalu meminta analisis AI Director.
+- Batas instruksi: 8.000 karakter.
+- Emergency Stop dibaca dari `n77_system_state` dengan key `emergency_stop`; default tidak menghentikan pekerjaan.
 
-## Tahapan
-1. Fondasi (repo, Vercel, Neon, autentikasi Owner, skema database)
-2. Mesin AI  3. Agen dan pengetahuan  4. Pusat kendali  5. Integrasi bisnis  6. Pengujian dan peluncuran
+## Database
+Migration awal: `db/migrations/001_core.sql`. API juga menjalankan `CREATE TABLE IF NOT EXISTS` secara idempotent. Tidak ada tabel atau data lama yang dihapus.
+
+## Catatan keamanan dan cakupan
+AI Director yang tersedia saat ini melakukan analisis dan menyusun rencana kerja. Ia **tidak** mengklaim telah menjalankan aksi eksternal. Integrasi email, media sosial, deployment otomatis, workflow multi-agent paralel, autentikasi MFA penuh, dan approval yang mengikat payload masih memerlukan implementasi lanjutan dan kredensial/konfigurasi masing-masing. Jangan menganggap 12 peran agen sudah berjalan hanya karena 12 peran tampil di UI.
+
+## Deploy
+Push ke branch `main` akan memicu deployment Production melalui Git integration Vercel. Verifikasi endpoint `/api/status` setelah deployment.
