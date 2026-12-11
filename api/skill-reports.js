@@ -17,6 +17,14 @@ const SEED = [
   ["agent-coordinator","Agent Coordinator","Agent Evaluation, Trace & Routing","AGENT-EVAL-v1.0","Agent scorecard untuk task success, groundedness, policy compliance, tool trajectory, latency, biaya, retry, error, dan human review.","Scorecard: task_id; role; input; expected outcome; final result; tool trajectory; success; groundedness; policy compliance; latency; token/cost; retry; error; human review.","https://docs.cloud.google.com/gemini-enterprise-agent-platform/optimize/evaluation/agent-evaluation"]
 ];
 
+function toDateOnly(value) {
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  const text = String(value ?? "");
+  // PostgreSQL DATE values may be returned as Date objects by the Neon driver.
+  // Never pass Date.prototype.toString() (for example, "Sat Dec 12 ...") to a DATE column.
+  return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : text;
+}
+
 async function ensureSchema(sql) {
   await sql`CREATE TABLE IF NOT EXISTS agent_skill_reports (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -97,11 +105,11 @@ export default async function handler(req, res) {
       if (!ready || ready.total !== 12) return res.status(409).json({ error: "Paket skill terbaru belum lengkap. Diperlukan tepat 12 artefak." });
       const changed = await sql`UPDATE agent_skill_reports SET
           approval_status='approved_by_owner', application_status='applied_to_agent_runtime', updated_at=now()
-        WHERE report_date=${String(ready.report_date)} AND learning_status='completed' AND artifact_status='created'
+        WHERE report_date=${toDateOnly(ready.report_date)} AND learning_status='completed' AND artifact_status='created'
         RETURNING id,agent_slug,version`;
       await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details)
-        VALUES ('owner','approve_apply_skill_pack',${String(ready.report_date)},${changed.length},${JSON.stringify(changed)}::jsonb)`;
-      return res.status(200).json({ success: true, approved: changed.length, reportDate: String(ready.report_date),
+        VALUES ('owner','approve_apply_skill_pack',${toDateOnly(ready.report_date)},${changed.length},${JSON.stringify(changed)}::jsonb)`;
+      return res.status(200).json({ success: true, approved: changed.length, reportDate: toDateOnly(ready.report_date),
         application: 'applied_to_agent_runtime', message: '12 skill disetujui dan diaktifkan untuk tugas AI Director berikutnya.' });
     }
     if (req.method !== "GET") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "Method not allowed" }); }
@@ -117,7 +125,7 @@ export default async function handler(req, res) {
       COUNT(*) FILTER (WHERE approval_status LIKE 'approved%')::int AS approved,
       COUNT(*) FILTER (WHERE application_status IN ('applied','applied_to_agent_runtime'))::int AS applied
       FROM agent_skill_reports`;
-    return res.status(200).json({ reports, dates: dates.map(x => String(x.report_date)), counts, generatedAt: new Date().toISOString() });
+    return res.status(200).json({ reports, dates: dates.map(x => toDateOnly(x.report_date)), counts, generatedAt: new Date().toISOString() });
   } catch (error) {
     console.error("NUSATEK skill reports error", error?.message || "unknown");
     return res.status(500).json({ error: "Gagal memuat Skill Team Report. Periksa koneksi Neon dan log server." });
