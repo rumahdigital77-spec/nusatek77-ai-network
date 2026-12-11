@@ -236,7 +236,7 @@ async function processRun(sql,id) {
 }
 
 async function agentHealth(sql) {
- const agents=await sql\`
+ const agents=await sql`
  SELECT a.slug,a.name,s.status AS last_status,s.instruction AS last_instruction,s.updated_at AS last_activity,s.run_id
  FROM agent_registry a LEFT JOIN LATERAL (
   SELECT ds.status,ds.instruction,ds.updated_at,ds.run_id FROM director_run_steps ds
@@ -263,7 +263,7 @@ export default async function handler(req,res) {
     const body=bodyOf(req);
 
  if(body.action==="agent-health-check"){
-  const agents=await agentHealth(sql);const [dbCheck]=await sql\`SELECT now() AS checked_at\`;
+  const agents=await agentHealth(sql);const [dbCheck]=await sql`SELECT now() AS checked_at\`;
   let model={status:"unavailable",message:"Model belum berhasil diuji."};
   try{await modelCall("Balas hanya dengan kata OK.","Tes koneksi internal NUSATEK 77. Balas OK.",8);model={status:"connected",message:"Groq API berhasil memberi respons."};}
   catch(e){model={status:"error",message:String(e?.message||"Model tidak tersedia").slice(0,300)};}
