@@ -1,5 +1,5 @@
-const V = 'n77-v1';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+const V = 'n77-v2';
+const SHELL = ['./', './index.html', './manifest.webmanifest'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
@@ -8,11 +8,19 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const r = e.request;
-  if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
-  e.respondWith(
-    fetch(r).then(res => {
-      if (res.ok) { const cp = res.clone(); caches.open(V).then(c => c.put(r, cp)); }
-      return res;
-    }).catch(() => caches.match(r).then(m => m || caches.match('./index.html')))
-  );
+  const u = new URL(r.url);
+  if (r.method !== 'GET' || u.origin !== location.origin) return;
+  if (u.pathname.startsWith('/api/')) {
+    e.respondWith(fetch(r).catch(() => new Response(JSON.stringify({ok:false,error:'OFFLINE'}), {
+      status: 503, headers: {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}
+    })));
+    return;
+  }
+  e.respondWith(fetch(r).then(res => {
+    if (res.ok && r.mode === 'navigate') {
+      const cp = res.clone();
+      caches.open(V).then(c => c.put('./index.html', cp));
+    }
+    return res;
+  }).catch(() => caches.match(r).then(m => m || (r.mode === 'navigate' ? caches.match('./index.html') : Response.error()))));
 });
