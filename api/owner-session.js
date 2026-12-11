@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { createOwnerSession, ownerCookieHeader, OWNER_COOKIE, sameOrigin, verifyOwnerSession } from "./_lib/owner-auth.js";
+import { createOwnerSession, ownerCookieHeader, sameOrigin, verifyOwnerSession } from "../lib/owner-auth.js";
 
 function bodyOf(req) {
   if (!req.body) return {};
