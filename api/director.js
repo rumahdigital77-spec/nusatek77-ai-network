@@ -2,8 +2,7 @@
 import { neon } from "@neondatabase/serverless";
 import { timingSafeEqual } from "node:crypto";
 
-const MODEL = "meta/muse-ember-1.1";
-const FREE_MODEL_CUTOFF = Date.parse("2026-12-15T00:00:00.000Z");
+const MODEL = "openai/gpt-oss-20b";
 const AGENTS = [
   ["ai-director","AI Director","Perencanaan dan sintesis"],
   ["executive-analyst","AI Executive Analyst","Laporan eksekutif dan KPI"],
@@ -37,29 +36,37 @@ function messageText(message) {
   if (Array.isArray(message?.content)) return message.content.map(p => typeof p === "string" ? p : (p?.text || "")).join("\n");
   return "";
 }
-async function modelCall(system, prompt, maxTokens = 1400) {
-  if (Date.now() >= FREE_MODEL_CUTOFF) {
-    const e = new Error("Periode model gratis berakhir. Eksekusi dihentikan agar tidak menimbulkan biaya.");
-    e.statusCode = 402; throw e;
-  }
-  const token = process.env.VERCEL_OIDC_TOKEN || "";
-  if (!token) {
-    const e = new Error("Vercel AI Gateway belum menyediakan OIDC token untuk project ini.");
+async function modelCall(system, prompt, maxTokens = 700) {
+  const apiKey = process.env.GROQ_API_KEY || "";
+  if (!apiKey) {
+    const e = new Error("AI belum diaktifkan: tambahkan GROQ_API_KEY dari akun Groq Free ke Vercel Environment Variables (Preview). Jangan upgrade ke Developer dan jangan tambahkan metode pembayaran.");
     e.statusCode = 503; throw e;
   }
-  const response = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
+  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "X-Title": "NUSATEK 77 AI Network" },
-    body: JSON.stringify({ model: MODEL, messages: [{role:"system",content:system},{role:"user",content:prompt}], temperature:0.2, max_tokens:maxTokens }),
+    headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: MODEL,
+      messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
+      temperature: 0.2,
+      max_tokens: Math.min(Number(maxTokens) || 700, 900),
+      stream: false
+    }),
     signal: AbortSignal.timeout(25000)
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const e = new Error("AI Gateway menolak permintaan (" + response.status + "). Tidak ada model berbayar sebagai cadangan.");
-    e.statusCode = response.status === 429 ? 429 : 502; throw e;
+    const detail = response.status === 429
+      ? "Batas gratis Groq tercapai. Tunggu hingga kuota pulih; sistem tidak akan beralih ke layanan berbayar."
+      : response.status === 401 || response.status === 403
+        ? "Groq menolak API key atau akses Free Tier. Periksa key di Vercel Preview; jangan upgrade atau menambahkan metode pembayaran."
+        : "Groq API gagal merespons (" + response.status + ").";
+    const e = new Error(detail);
+    e.statusCode = response.status === 429 ? 429 : response.status === 401 ? 401 : response.status === 403 ? 403 : 502;
+    throw e;
   }
   const answer = messageText(data?.choices?.[0]?.message).trim();
-  if (!answer) { const e = new Error("Model mengembalikan jawaban kosong."); e.statusCode=502; throw e; }
+  if (!answer) { const e = new Error("Model Groq mengembalikan jawaban kosong."); e.statusCode = 502; throw e; }
   return answer;
 }
 function parsePlan(raw) {
@@ -130,8 +137,8 @@ async function createRun(sql,instruction) {
     const roles=AGENTS.map(a=>({agentSlug:a[0],name:a[1],capability:a[2]}));
     const raw=await modelCall(
       "Anda adalah AI Director NUSATEK 77. Buat rencana dan delegasi analisis saja. Dilarang mengarang data, mengaku membaca database, melakukan tindakan eksternal, mengirim pesan, mengubah sistem, menghapus data, atau membelanjakan uang. Pilih agen relevan. Balas JSON valid saja.",
-      "Instruksi Owner:\n"+instruction+"\n\nDaftar agen:\n"+JSON.stringify(roles)+"\n\nBuat 3–8 penugasan saling melengkapi (boleh kurang untuk tugas sederhana). Setiap tugas spesifik dan menyebutkan data yang dibutuhkan jika sumber internal tidak tersedia. Format: {\"tasks\":[{\"agentSlug\":\"slug-resmi\",\"instruction\":\"instruksi agen\"}]}. Gunakan slug persis dari daftar.",
-      1600
+      "Instruksi Owner:\n"+instruction+"\n\nDaftar agen:\n"+JSON.stringify(roles)+"\n\nBuat 3–5 penugasan saling melengkapi (boleh kurang untuk tugas sederhana). Setiap tugas spesifik dan menyebutkan data yang dibutuhkan jika sumber internal tidak tersedia. Format: {\"tasks\":[{\"agentSlug\":\"slug-resmi\",\"instruction\":\"instruksi agen\"}]}. Gunakan slug persis dari daftar.",
+      700
     );
     const tasks=parsePlan(raw);
     for (const t of tasks) await sql`INSERT INTO director_run_steps(run_id,agent_slug,instruction,status)
@@ -173,7 +180,7 @@ async function processRun(sql,id) {
         "Anda adalah "+agent[1]+", agen spesialis NUSATEK 77. Kerjakan hanya peran Anda. Gunakan bahasa Indonesia. Jangan mengarang angka, data keuangan, nama kompetitor, fakta internal, atau hasil pemeriksaan yang tidak diberikan. Jika bukti tidak tersedia, tulis 'Belum tersedia' dan sebutkan data yang dibutuhkan. Jangan melakukan tindakan eksternal atau perubahan sistem. Berikan temuan, analisis, risiko, dan rekomendasi.",
         "Instruksi utama Owner:\n"+run.instruction+"\n\nPenugasan Anda:\n"+step.instruction+
         "\n\nBatas data: aplikasi belum menghubungkan rekening, transaksi, CRM, dokumen, atau sumber operasional bisnis. Jangan menyatakan telah membaca sumber tersebut. Tandai asumsi dan keterbatasan.",
-        1500
+        650
       );
       if (await isStopped(sql)) {
         await sql`UPDATE director_run_steps SET status='cancelled',error='Emergency Stop diaktifkan saat tugas berjalan.',updated_at=now() WHERE id=${String(step.id)} AND status='running'`;
@@ -214,7 +221,7 @@ async function processRun(sql,id) {
       "Instruksi Owner:\n"+finalizer.instruction+"\n\nHasil agen:\n"+
       results.map(x=>"### "+x.agent_name+"\n"+x.result).join("\n\n")+
       "\n\nSusun bagian: Ringkasan Eksekutif, Temuan per Agen, Risiko dan Data yang Belum Tersedia, Rekomendasi Prioritas, Langkah Berikutnya.",
-      2200
+      900
     );
     if (await isStopped(sql)) { await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id); }
     await sql`UPDATE director_runs SET status='completed',report=${report},error=NULL,updated_at=now() WHERE id=${String(id)} AND status='synthesizing'`;
@@ -261,6 +268,7 @@ export default async function handler(req,res) {
   } catch (e) {
     const status=Number(e?.statusCode)||500;
     console.error("NUSATEK AI Director error",e?.message||"unknown");
-    return res.status(status).json({error:status>=500?"AI Director gagal memproses tugas. Periksa status dan log server.":e.message});
+    const safe=[401,403,429,503].includes(status)?e.message:"AI Director gagal memproses tugas. Periksa status dan log server.";
+    return res.status(status).json({error:safe});
   }
 }
