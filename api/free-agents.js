@@ -35,7 +35,7 @@ async function setupDatabase(sql) {
     await sql`INSERT INTO agent_registry(slug, name, description, ordinal) VALUES (${agent[0]}, ${agent[1]}, ${agent[2]}, ${ordinal + 1}) ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, ordinal = EXCLUDED.ordinal`;
   }
   await sql`INSERT INTO system_control(id, emergency_stop) VALUES (1, false) ON CONFLICT (id) DO NOTHING`;
-  await sql`INSERT INTO agent_audit_events(actor, action, detail) VALUES ('owner', 'database-initialized', 'Skema Free Agent Mode disiapkan oleh Owner')`;
+  await sql`INSERT INTO agent_audit_events(actor, action, detail) SELECT 'owner', 'database-initialized', 'Skema Free Agent Mode disiapkan oleh Owner' WHERE NOT EXISTS (SELECT 1 FROM agent_audit_events WHERE action = 'database-initialized')`;
 }
 function agentOutput(slug, instruction) {
   const task = String(instruction || "").trim().slice(0, 4000);
@@ -85,9 +85,16 @@ export default async function handler(req, res) {
       if (control?.emergency_stop) return res.status(423).json({ error: "Emergency Stop is active" });
       const agent = AGENTS.find((item) => item[0] === body.agentSlug), instruction = String(body.instruction || "").trim();
       if (!agent || !instruction || instruction.length > 4000) return res.status(400).json({ error: "Valid agentSlug and instruction (1-4000 chars) are required" });
-      const [registered] = await sql`SELECT enabled FROM agent_registry WHERE slug = ${agent[0]}`;
-      if (!registered || !registered.enabled) return res.status(409).json({ error: "Agent is not enabled in the registry" });
-      const [task] = await sql`INSERT INTO agent_tasks(agent_slug, instruction, status) VALUES (${agent[0]}, ${instruction}, 'queued') RETURNING id, agent_slug, instruction, status, created_at`;
+      const [task] = await sql`INSERT INTO agent_tasks(agent_slug, instruction, status)
+        SELECT a.slug, ${instruction}, 'queued' FROM agent_registry a
+        WHERE a.slug = ${agent[0]} AND a.enabled = true
+          AND EXISTS (SELECT 1 FROM system_control s WHERE s.id = 1 AND s.emergency_stop = false FOR SHARE)
+        RETURNING id, agent_slug, instruction, status, created_at`;
+      if (!task) {
+        const [latest] = await sql`SELECT emergency_stop FROM system_control WHERE id = 1`;
+        if (latest?.emergency_stop) return res.status(423).json({ error: "Emergency Stop is active" });
+        return res.status(409).json({ error: "Agent is not enabled in the registry" });
+      }
       await sql`INSERT INTO agent_audit_events(actor, action, detail) VALUES ('owner', 'task-enqueued', ${"Tugas dibuat untuk " + agent[1]})`;
       return res.status(201).json({ task });
     }
@@ -96,7 +103,7 @@ export default async function handler(req, res) {
       const [task] = await sql`SELECT t.id, t.agent_slug, t.instruction FROM agent_tasks t JOIN agent_registry a ON a.slug = t.agent_slug WHERE t.id = ${String(body.taskId || "")} AND t.status = 'queued' AND a.enabled = true`;
       if (!task) return res.status(404).json({ error: "Queued task not found" });
       const result = agentOutput(task.agent_slug, task.instruction);
-      const [updated] = await sql`UPDATE agent_tasks SET status = 'completed', result = ${result}, updated_at = now() WHERE id = ${task.id} AND status = 'queued' AND EXISTS (SELECT 1 FROM system_control WHERE id = 1 AND emergency_stop = false) AND EXISTS (SELECT 1 FROM agent_registry WHERE slug = ${task.agent_slug} AND enabled = true) RETURNING id, agent_slug, status, result, updated_at`;
+      const [updated] = await sql`UPDATE agent_tasks SET status = 'completed', result = ${result}, updated_at = now() WHERE id = ${task.id} AND status = 'queued' AND EXISTS (SELECT 1 FROM system_control WHERE id = 1 AND emergency_stop = false FOR SHARE) AND EXISTS (SELECT 1 FROM agent_registry WHERE slug = ${task.agent_slug} AND enabled = true) RETURNING id, agent_slug, status, result, updated_at`;
       if (!updated) {
         const [latestControl] = await sql`SELECT emergency_stop FROM system_control WHERE id = 1`;
         if (latestControl?.emergency_stop) return res.status(423).json({ error: "Emergency Stop is active" });
