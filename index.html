@@ -184,7 +184,7 @@ function skillStatus(label,value){
   passed:["Lulus uji",""],failed:["Gagal uji","b"],
   awaiting_owner_approval_for_system_change:["Persetujuan Owner wajib sebelum perubahan sistem","w"],
   draft_only_no_change_requested:["Draft · belum ada perubahan sistem","i"],
-  approved:["Disetujui Owner",""],not_applied:["Belum diterapkan","w"],applied:["Sudah diterapkan",""],
+  approved:["Disetujui Owner",""],approved_by_owner:["Disetujui Owner",""],not_applied:["Belum diterapkan","w"],applied:["Sudah diterapkan",""],applied_to_agent_runtime:["Aktif di konteks kerja agen",""],
   not_started:["Belum dimulai","w"],not_created:["Belum dibuat","w"],not_stored:["Belum tersimpan","w"]
  };
  var x=map[value]||[value||"Belum ada data","i"];
@@ -196,15 +196,30 @@ function renderSkillTeamReport(){
  var artifacts=rows.filter(function(x){return x.artifact_status==="created"}).length;
  var operational=rows.filter(function(x){return ["passed","failed"].includes(x.test_status)}).length;
  var approved=rows.filter(function(x){return String(x.approval_status).startsWith("approved")}).length;
- var applied=rows.filter(function(x){return x.application_status==="applied"}).length;
+ var applied=rows.filter(function(x){return x.application_status==="applied"||x.application_status==="applied_to_agent_runtime"}).length;
  var body=rows.length?rows.map(function(x,i){
   var src=Array.isArray(x.sources)?x.sources:[];
   return '<details class="card" style="margin:10px 0"><summary>'+String(i+1).padStart(2,"0")+' · '+escHtml(x.agent_name)+' — '+escHtml(x.skill_name)+' <span class="tag">'+escHtml(x.version)+'</span></summary><p class="meta">Tanggal laporan: '+new Date(x.report_date).toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})+'</p><p>'+escHtml(x.summary)+'</p>'+skillStatus("Pembelajaran",x.learning_status)+skillStatus("Artefak skill",x.artifact_status)+skillStatus("Penyimpanan",x.storage_status)+skillStatus("Pengujian",x.test_status)+skillStatus("Persetujuan",x.approval_status)+skillStatus("Penerapan",x.application_status)+'<div class="kc"><strong>Isi artefak / panduan kerja</strong><p class="meta" style="white-space:pre-wrap">'+escHtml(x.artifact_content)+'</p></div>'+(src.length?'<p class="meta">Sumber rujukan: '+src.map(function(u){return '<a href="'+escHtml(u)+'" target="_blank" rel="noopener noreferrer">'+escHtml(u)+'</a>'}).join(' · ')+'</p>':'')+'</details>';
  }).join(""):'<p class="meta">Belum ada laporan Skill Team tersimpan.</p>';
- return (skillReportPreview?'<div class="msg c">Mode Preview: data contoh laporan ditampilkan tanpa menulis ke database. Penyimpanan permanen di Neon baru berjalan setelah versi produksi disetujui.</div>':"")+'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button class="btn pri" data-act="refresh-skill-reports" '+(skillReportBusy?'disabled':'')+'> '+(skillReportBusy?'Memuat...':'Perbarui laporan')+'</button><span class="meta">Sumber: Neon PostgreSQL · akses Owner</span></div>'+(skillReportError?'<div class="msg c">'+escHtml(skillReportError)+'</div>':'')+
- G("g4",[[ "Pembelajaran selesai",learned+"/"+rows.length],[ "Artefak dibuat",artifacts+"/"+rows.length],[ "Sudah diuji operasional",operational+"/"+rows.length],[ "Disetujui / diterapkan",approved+" / "+applied]].map(function(x){return C("",'<div class="kpi"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>')}))+
+ return (skillReportPreview?'<div class="msg c">Mode Preview: data contoh laporan ditampilkan tanpa menulis ke database. Penyimpanan permanen di Neon baru berjalan setelah versi produksi disetujui.</div>':"")+'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button class="btn pri" data-act="refresh-skill-reports" '+(skillReportBusy?'disabled':'')+'> '+(skillReportBusy?'Memuat...':'Perbarui laporan')+'</button><button class="btn pri" data-act="approve-apply-skills" '+(skillReportBusy||skillReportPreview||rows.length!==12||applied===12?'disabled':'')+'>Setujui & Terapkan 12 Skill ke Agen</button><span class="meta">Sumber: Neon PostgreSQL · akses Owner</span></div>'+(skillReportError?'<div class="msg c">'+escHtml(skillReportError)+'</div>':'')+
+ C("Persetujuan & penerapan skill",'<p class="meta">Tombol ini menyetujui 12 panduan skill dan mengaktifkannya sebagai konteks kerja agen pada tugas AI Director berikutnya. Tidak mengubah kode aplikasi, konfigurasi, atau data bisnis. Uji operasional tetap perlu dilakukan bertahap.</p>')+ G("g4",[[ "Pembelajaran selesai",learned+"/"+rows.length],[ "Artefak dibuat",artifacts+"/"+rows.length],[ "Sudah diuji operasional",operational+"/"+rows.length],[ "Disetujui / diterapkan",approved+" / "+applied]].map(function(x){return C("",'<div class="kpi"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>')}))+
  C("Ringkasan siklus",'<p class="meta">Laporan awal 12 Desember 2026. Semua 12 artefak disusun. Pengujian yang tercatat baru desk review; belum ada uji operasional pada sistem/data NUSATEK.</p><div class="msg c">Penting: “Pembelajaran selesai” dan “Artefak dibuat” bukan berarti agen sedang aktif bekerja. Runtime tetap sequential on-demand, bukan 12 worker independen. Tidak ada perubahan produksi yang diterapkan.</div>')+
  C("Laporan per agen",body);
+}
+
+async function approveApplySkills(){
+ if(!ownerConnected)return toast("Login Owner diperlukan.");
+ if(skillReportPreview)return toast("Persetujuan hanya tersedia di Production.");
+ if(!confirm("Setujui dan terapkan seluruh 12 artefak skill ke konteks kerja agen? Perubahan berlaku untuk tugas AI Director berikutnya. Kode aplikasi dan data bisnis tidak diubah."))return;
+ skillReportBusy=true;skillReportError="";if(cur==="skillrep")draw();
+ try{
+  var r=await fetch("/api/skill-reports",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"approve_apply_skill_pack",confirm:"APPROVE_ALL_SKILLS"})});
+  var d=await r.json().catch(function(){return {error:"Respons server tidak valid"}});
+  if(!r.ok)throw new Error(d.error||("HTTP "+r.status));
+  toast(d.message||"Skill disetujui dan diterapkan.");
+  await refreshSkillReports();
+ }catch(e){skillReportError=e.message;toast("Penerapan gagal: "+e.message)}
+ finally{skillReportBusy=false;if(cur==="skillrep")draw()}
 }
 async function refreshSkillReports(){
  if(!ownerConnected){skillReportError="Login Owner diperlukan untuk membaca laporan.";return}
@@ -386,6 +401,7 @@ document.addEventListener("click",function(e){var b=e.target.closest("[data-act]
 if(a==="go")return show(b.dataset.v);
 if(a==="agent-health")return refreshAgentHealth();
 if(a==="refresh-skill-reports")return refreshSkillReports();
+if(a==="approve-apply-skills")return approveApplySkills();
 if(a==="chip"){cmd=b.dataset.t+". Sertakan ringkasan, risiko, dan rekomendasi.";sent=false;return draw()}
 if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");return startDirectorRun(cmd,selectedDocumentIds)}
 if(a==="load-run")return loadDirectorRun(b.dataset.id);
