@@ -1,0 +1,23 @@
+{
+  "name": "NUSATEK 77 AI Network",
+  "short_name": "NUSATEK 77",
+  "description": "Owner Control Center untuk jaringan AI NUSATEK 77",
+  "lang": "id",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#08202c",
+  "theme_color": "#0d4350",
+  "icons": [],
+  "shortcuts": [
+    {
+      "name": "Approval Center",
+      "url": "./#appr"
+    },
+    {
+      "name": "AI Command Center",
+      "url": "./#cmd"
+    }
+  ]
+}

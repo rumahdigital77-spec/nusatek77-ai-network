@@ -5,6 +5,11 @@
 <title>NUSATEK 77 AI Network – Owner Control Center</title>
 <meta name="description" content="NUSATEK 77 AI Network Owner Control Center">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d4350">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NUSATEK 77">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <style>
 :root{--bg:#f2f5f9;--panel:#fff;--ink:#0e1a29;--mute:#5a6a7d;--line:#e0e6ee;--pri:#0b8a8f;--pi:#fff;--pri2:#e3f4f4;--warn:#b26a00;--wb:#fff1d6;--bad:#c0291c;--bb:#fde9e7;--ok:#16754a;--ob:#e1f5ea;--sh:0 1px 2px rgba(14,26,41,.05),0 6px 20px rgba(14,26,41,.05);--s1:#08202c;--s2:#0d4350;--sink:#cfe4e7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -369,5 +374,6 @@ window.addEventListener("hashchange",function(){var h=location.hash.slice(1);if(
 // Aktivitas otomatis dihapus: tanpa backend, feed tidak boleh menghasilkan aktivitas palsu.
 var h0=location.hash.slice(1);if(V[h0])cur=h0;if(pendingCmd)cur="cmd";draw();bootstrapOwnerSession();
 </script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){});});}</script>
 </body>
 </html>
