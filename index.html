@@ -292,7 +292,7 @@ if(a==="ap"){var it=AP.filter(function(x){return x.id===b.dataset.i})[0];AP=AP.f
 if(a==="ajukan"){AP.push({id:"a"+Date.now(),t:"Kirim laporan eksekutif ke mitra",d:"Komunikasi eksternal · Semua unit",l:"Level 3",v:"v1",k:"idem-"+Math.random().toString(16).slice(2,6)});log("AI Director","Mengajukan pengiriman laporan eksekutif","Menunggu");draw();return toast("Diajukan ke Approval Center")}
 if(a==="assign"){var g=AG[+b.dataset.n];cmd="Untuk "+g[0]+": ";sent=false;toast("Perintah disiapkan untuk "+g[0]);return show("cmd")}
 if(a==="adv"){var t=TK[+b.dataset.i];t[4]++;log(t[1],(t[4]===2?"Menyelesaikan “":"Memulai “")+t[0]+"”","Berhasil");return draw()}
-if(a==="postreq"){var p=b.dataset.p;if(!ACC.some(function(x){return x[0]===p&&x[3]}))return toast("Hubungkan akun "+p+" dulu di System Settings");AP.push({id:"a"+Date.now(),t:"Posting: "+b.dataset.t,d:"Komunikasi publik · "+p,l:"Level 3",v:"v1",k:"idem-"+Math.random().toString(16).slice(2,6)});log("AI Marketing","Mengajukan posting “"+b.dataset.t+"”","Menunggu");draw();return toast("Diajukan ke Approval Center")}
+});
 document.addEventListener("input",function(e){var i=e.target.id;
 if(i==="cmd")cmd=e.target.value;
 if(i==="dq"){docQ=e.target.value;$("dl").innerHTML=dl()}
