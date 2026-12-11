@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { authorized } from "../lib/owner-auth.js";
+import { authorized, sameOrigin } from "../lib/owner-auth.js";
 
 const SEED_DATE = "2026-12-12";
 const SEED = [
@@ -39,6 +39,12 @@ async function ensureSchema(sql) {
     UNIQUE(report_date, agent_slug, version)
   )`;
   await sql`CREATE INDEX IF NOT EXISTS agent_skill_reports_date_idx ON agent_skill_reports(report_date DESC, agent_name)`;
+  await sql`CREATE TABLE IF NOT EXISTS agent_skill_approval_audit (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    actor text NOT NULL, action text NOT NULL, report_date date NOT NULL,
+    applied_count integer NOT NULL, details jsonb NOT NULL DEFAULT '[]'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`;
   for (const item of SEED) {
     await sql`INSERT INTO agent_skill_reports
       (report_date,agent_slug,agent_name,skill_name,version,learning_status,artifact_status,storage_status,test_status,approval_status,application_status,summary,artifact_content,sources)
@@ -54,12 +60,10 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   if (!authorized(req)) return res.status(401).json({ error: "Owner authorization required" });
-  if (req.method !== "GET") {
-    res.setHeader("Allow", "GET");
-    return res.status(405).json({ error: "Method not allowed" });
-  }
   // Preview is read-only and never writes to a possibly shared Neon database.
   if (process.env.VERCEL_ENV !== "production") {
+    if (req.method === "POST") return res.status(409).json({ error: "Persetujuan hanya dapat dijalankan di Production." });
+    if (req.method !== "GET") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "Method not allowed" }); }
     const reports = SEED.map((item, index) => ({
       id: "preview-" + (index + 1), report_date: SEED_DATE, agent_slug: item[0],
       agent_name: item[1], skill_name: item[2], version: item[3],
@@ -84,6 +88,27 @@ export default async function handler(req, res) {
   try {
     const sql = neon(process.env.DATABASE_URL);
     await ensureSchema(sql);
+    if (req.method === "POST") {
+      if (!sameOrigin(req)) return res.status(403).json({ error: "Permintaan harus berasal dari situs NUSATEK." });
+      const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+      if (body.action !== "approve_apply_skill_pack" || body.confirm !== "APPROVE_ALL_SKILLS") {
+        return res.status(400).json({ error: "Konfirmasi persetujuan tidak valid." });
+      }
+      const [ready] = await sql`SELECT report_date, COUNT(*)::int AS total FROM agent_skill_reports
+        WHERE report_date=(SELECT MAX(report_date) FROM agent_skill_reports)
+          AND learning_status='completed' AND artifact_status='created'
+        GROUP BY report_date`;
+      if (!ready || ready.total !== 12) return res.status(409).json({ error: "Paket skill terbaru belum lengkap. Diperlukan tepat 12 artefak." });
+      const changed = await sql`UPDATE agent_skill_reports SET
+          approval_status='approved_by_owner', application_status='applied_to_agent_runtime', updated_at=now()
+        WHERE report_date=${String(ready.report_date)} AND learning_status='completed' AND artifact_status='created'
+        RETURNING id,agent_slug,version`;
+      await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details)
+        VALUES ('owner','approve_apply_skill_pack',${String(ready.report_date)},${changed.length},${JSON.stringify(changed)}::jsonb)`;
+      return res.status(200).json({ success: true, approved: changed.length, reportDate: String(ready.report_date),
+        application: 'applied_to_agent_runtime', message: '12 skill disetujui dan diaktifkan untuk tugas AI Director berikutnya.' });
+    }
+    if (req.method !== "GET") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "Method not allowed" }); }
     const reports = await sql`SELECT id,report_date,agent_slug,agent_name,skill_name,version,
       learning_status,artifact_status,storage_status,test_status,approval_status,application_status,
       summary,artifact_content,sources,created_at,updated_at
