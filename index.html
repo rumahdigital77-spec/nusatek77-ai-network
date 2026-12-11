@@ -373,6 +373,7 @@ async function bootstrapOwnerSession(){
   await syncEmergencyStop();
   await loadDirectorHistory();
   await loadKnowledgeDocuments();
+  await refreshSkillReports();
  }catch(e){ownerConnected=false;location.href="/free-agent.html"}
 }
 
