@@ -184,7 +184,7 @@ function skillStatus(label,value){
   passed:["Lulus uji",""],failed:["Gagal uji","b"],
   awaiting_owner_approval_for_system_change:["Persetujuan Owner wajib sebelum perubahan sistem","w"],
   draft_only_no_change_requested:["Draft · belum ada perubahan sistem","i"],
-  approved:["Disetujui Owner",""],not_applied:["Belum diterapkan","w"],applied:["Sudah diterapkan",""],
+  approved:["Disetujui Owner",""],approved_by_owner:["Disetujui Owner",""],not_applied:["Belum diterapkan","w"],applied:["Sudah diterapkan",""],applied_to_agent_runtime:["Aktif di konteks kerja agen",""],
   not_started:["Belum dimulai","w"],not_created:["Belum dibuat","w"],not_stored:["Belum tersimpan","w"]
  };
  var x=map[value]||[value||"Belum ada data","i"];
@@ -196,7 +196,7 @@ function renderSkillTeamReport(){
  var artifacts=rows.filter(function(x){return x.artifact_status==="created"}).length;
  var operational=rows.filter(function(x){return ["passed","failed"].includes(x.test_status)}).length;
  var approved=rows.filter(function(x){return String(x.approval_status).startsWith("approved")}).length;
- var applied=rows.filter(function(x){return x.application_status==="applied"}).length;
+ var applied=rows.filter(function(x){return x.application_status==="applied"||x.application_status==="applied_to_agent_runtime"}).length;
  var body=rows.length?rows.map(function(x,i){
   var src=Array.isArray(x.sources)?x.sources:[];
   return '<details class="card" style="margin:10px 0"><summary>'+String(i+1).padStart(2,"0")+' · '+escHtml(x.agent_name)+' — '+escHtml(x.skill_name)+' <span class="tag">'+escHtml(x.version)+'</span></summary><p class="meta">Tanggal laporan: '+new Date(x.report_date).toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})+'</p><p>'+escHtml(x.summary)+'</p>'+skillStatus("Pembelajaran",x.learning_status)+skillStatus("Artefak skill",x.artifact_status)+skillStatus("Penyimpanan",x.storage_status)+skillStatus("Pengujian",x.test_status)+skillStatus("Persetujuan",x.approval_status)+skillStatus("Penerapan",x.application_status)+'<div class="kc"><strong>Isi artefak / panduan kerja</strong><p class="meta" style="white-space:pre-wrap">'+escHtml(x.artifact_content)+'</p></div>'+(src.length?'<p class="meta">Sumber rujukan: '+src.map(function(u){return '<a href="'+escHtml(u)+'" target="_blank" rel="noopener noreferrer">'+escHtml(u)+'</a>'}).join(' · ')+'</p>':'')+'</details>';
