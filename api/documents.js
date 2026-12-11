@@ -9,6 +9,8 @@ export const config = { api: { bodyParser: { sizeLimit: "4.5mb" } } };
 
 const MAX_FILE_BYTES = 2_800_000;
 const MAX_TEXT_CHARS = 80_000;
+const MAX_TOTAL_BYTES = 50_000_000;
+const MAX_DOCUMENTS = 100;
 const ALLOWED = new Set(["pdf", "docx", "txt", "csv", "xlsx"]);
 
 function bodyOf(req) {
@@ -115,6 +117,10 @@ export default async function handler(req, res) {
     extracted = String(extracted || "").replace(/\u0000/g, "").trim().slice(0, MAX_TEXT_CHARS);
     if (!extracted) {
       return res.status(422).json({ error: "Teks tidak ditemukan. PDF hasil scan/gambar memerlukan OCR dan belum didukung." });
+    }
+    const [usage] = await sql`SELECT COUNT(*)::int AS count, COALESCE(SUM(size_bytes),0)::bigint AS bytes FROM knowledge_documents`;
+    if (Number(usage?.count || 0) >= MAX_DOCUMENTS || Number(usage?.bytes || 0) + buffer.length > MAX_TOTAL_BYTES) {
+      return res.status(413).json({ error: "Batas penyimpanan Knowledge Center tercapai (maksimum 100 file atau total 50 MB). Hapus dokumen lama sebelum mengunggah lagi." });
     }
     const hash = createHash("sha256").update(buffer).digest("hex");
     const [saved] = await sql`INSERT INTO knowledge_documents
