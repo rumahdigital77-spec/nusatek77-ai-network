@@ -54,6 +54,28 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   if (!authorized(req)) return res.status(401).json({ error: "Owner authorization required" });
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ error: "Method not allowed" });
+  }
+  // Preview is read-only and never writes to a possibly shared Neon database.
+  if (process.env.VERCEL_ENV !== "production") {
+    const reports = SEED.map((item, index) => ({
+      id: "preview-" + (index + 1), report_date: SEED_DATE, agent_slug: item[0],
+      agent_name: item[1], skill_name: item[2], version: item[3],
+      learning_status: "completed", artifact_status: "created",
+      storage_status: "preview_seed_only", test_status: "desk_review_only",
+      approval_status: ["developer","data-manager","security","agent-coordinator"].includes(item[0])
+        ? "awaiting_owner_approval_for_system_change" : "draft_only_no_change_requested",
+      application_status: "not_applied", summary: item[4], artifact_content: item[5],
+      sources: [item[6]], created_at: SEED_DATE + "T00:00:00.000Z"
+    }));
+    return res.status(200).json({
+      reports, dates: [SEED_DATE],
+      counts: { total: 12, learned: 12, artifacts: 12, operationally_tested: 0, approved: 0, applied: 0 },
+      generatedAt: new Date().toISOString(), preview: true
+    });
+  }
   if (!process.env.DATABASE_URL) return res.status(503).json({ error: "Neon DATABASE_URL is not configured" });
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
