@@ -63,7 +63,7 @@ export default async function handler(req, res) {
   if (!authorized(req)) return res.status(401).json({ error: "Owner authorization required" });
   if (!process.env.DATABASE_URL) return res.status(503).json({ error: "Neon DATABASE_URL is not configured" });
   const id = String(req.query?.runId || "");
-  if (!/^\\d+$/.test(id)) return res.status(400).json({ error: "runId tidak valid." });
+  if (!/^\d+$/.test(id)) return res.status(400).json({ error: "runId tidak valid." });
 
   try {
     const sql = neon(process.env.DATABASE_URL);
