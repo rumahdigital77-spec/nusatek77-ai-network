@@ -217,7 +217,8 @@ async function refreshSkillReports(){
  }catch(e){skillReportError=e.message}
  finally{skillReportBusy=false;if(cur==="skillrep")draw()}
 }
-\nasync function loadKnowledgeDocuments(){
+
+async function loadKnowledgeDocuments(){
  if(!ownerConnected)return;
  try{
   var r=await fetch("/api/documents",{credentials:"same-origin",cache:"no-store"});
