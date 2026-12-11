@@ -38,6 +38,7 @@ a{color:var(--teal)}.notice{border-left:4px solid var(--amber);padding:9px 12px;
 <button class="primary" id="enqueue">Masukkan ke antrean</button>
 </section>
 <section class="card"><div class="row"><div class="grow"><h2 style="margin:0">Antrean dan hasil tugas</h2><div class="muted">Tugas disimpan di Neon. Hasil mode gratis berupa checklist/kerangka, bukan analisis LLM.</div></div><button id="refresh">Perbarui daftar</button></div><div id="tasks" style="margin-top:12px" class="muted">Belum dimuat.</div></section>
+<section class="card"><h2>Jejak audit sistem</h2><div class="muted">Riwayat pembuatan tugas, eksekusi agen, dan perubahan Emergency Stop.</div><div id="audit" style="margin-top:10px" class="muted">Belum dimuat.</div></section>
 <p class="muted">Keamanan: token tidak disimpan ke localStorage/sessionStorage. Jangan bagikan token. Semua request memakai HTTPS dan header Authorization.</p>
 </main>
 <script>
@@ -59,8 +60,9 @@ function renderAgents(items){
   const d=document.createElement("div");d.className="agent";
   const b=document.createElement("b");b.textContent=a.name;
   const sm=document.createElement("small");sm.textContent=a.description;
-  d.append(b,sm);$("agents").append(d);
-  const o=document.createElement("option");o.value=a.slug;o.textContent=a.name;$("agent").append(o);
+  const state=document.createElement("small");state.textContent=a.enabled?" · AKTIF":" · NONAKTIF";state.style.color=a.enabled?"#16754a":"#b42318";
+  d.append(b,sm,state);$("agents").append(d);
+  const o=document.createElement("option");o.value=a.slug;o.textContent=a.name+(a.enabled?"":" (nonaktif)");o.disabled=!a.enabled;$("agent").append(o);
  }
 }
 function renderTasks(items){
@@ -78,8 +80,13 @@ function renderTasks(items){
   wrap.append(left,right);root.append(wrap);
  }
 }
+function renderAudit(items){
+ const root=$("audit");root.replaceChildren();
+ if(!items||!items.length){root.textContent="Belum ada aktivitas audit.";return}
+ for(const item of items){const line=document.createElement("div");line.className="task";const left=document.createElement("div");const title=document.createElement("b");title.textContent=item.action;const detail=document.createElement("div");detail.textContent=item.detail;const meta=document.createElement("small");meta.className="muted";meta.textContent=(item.actor||"system")+" · "+new Date(item.created_at).toLocaleString("id-ID");left.append(title,detail,meta);line.append(left);root.append(line)}
+}
 async function refresh(){
- const data=await call();renderAgents(data.agents);renderTasks(data.tasks);
+ const data=await call();renderAgents(data.agents);renderTasks(data.tasks);renderAudit(data.audit);
  $("stopstate").textContent=data.emergencyStop?"Emergency Stop aktif":"Sistem tidak dihentikan";
  $("stopstate").className="status "+(data.emergencyStop?"stop":"ok");
  $("state").textContent="Terhubung · Free Agent Mode";$("state").className="status ok";
