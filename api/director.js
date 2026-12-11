@@ -118,7 +118,7 @@ async function loadRun(sql,id) {
 }
 async function cancelPending(sql,id,status,reason) {
   await sql`UPDATE director_run_steps SET status='cancelled',error=${reason},updated_at=now()
-    WHERE run_id=${String(id)} AND status='queued'`;
+    WHERE run_id=${String(id)} AND status IN ('queued','running')`;
   await sql`UPDATE director_runs SET status=${status},error=${reason},updated_at=now()
     WHERE id=${String(id)} AND status NOT IN ('completed','failed','cancelled','stopped')`;
 }
@@ -149,9 +149,12 @@ async function createRun(sql,instruction) {
 }
 async function processRun(sql,id) {
   if (await isStopped(sql)) { await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id); }
-  const [run]=await sql`SELECT id,instruction,status FROM director_runs WHERE id=${String(id)}`;
+  const [run]=await sql`SELECT id,instruction,status,updated_at FROM director_runs WHERE id=${String(id)}`;
   if (!run) { const e=new Error("Run AI Director tidak ditemukan.");e.statusCode=404;throw e; }
   if (["completed","failed","cancelled","stopped"].includes(run.status)) return loadRun(sql,id);
+  if (run.status==="synthesizing" && new Date(run.updated_at).getTime()<Date.now()-45000) {
+    await sql`UPDATE director_runs SET status='running',updated_at=now() WHERE id=${String(id)} AND status='synthesizing' AND updated_at<now()-interval '45 seconds'`;
+  }
   await sql`UPDATE director_run_steps SET status='queued',updated_at=now()
     WHERE run_id=${String(id)} AND status='running' AND updated_at<now()-interval '90 seconds'`;
   const [step]=await sql`
@@ -173,9 +176,11 @@ async function processRun(sql,id) {
         1500
       );
       if (await isStopped(sql)) {
-        await sql`UPDATE director_run_steps SET status='cancelled',error='Emergency Stop diaktifkan saat tugas berjalan.',updated_at=now() WHERE id=${String(step.id)}`;
+        await sql`UPDATE director_run_steps SET status='cancelled',error='Emergency Stop diaktifkan saat tugas berjalan.',updated_at=now() WHERE id=${String(step.id)} AND status='running'`;
         await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id);
       }
+      const [currentRun]=await sql`SELECT status FROM director_runs WHERE id=${String(id)}`;
+      if (currentRun?.status!=="running") { await sql`UPDATE director_run_steps SET status='cancelled',error='Run dihentikan sebelum hasil disimpan.',updated_at=now() WHERE id=${String(step.id)} AND status='running'`; return loadRun(sql,id); }
       await sql`UPDATE director_run_steps SET status='completed',result=${result},updated_at=now() WHERE id=${String(step.id)} AND status='running'`;
       await sql`INSERT INTO agent_messages(run_id,from_agent_slug,to_agent_slug,message)
         VALUES (${String(id)},${step.agent_slug},'ai-director',${result})`;
