@@ -30,7 +30,9 @@ module.exports = async function handler(req, res) {
       body: JSON.stringify({
         model: process.env.GROQ_MODEL || "openai/gpt-oss-20b",
         temperature: 0.2,
-        max_tokens: 1800,
+        max_completion_tokens: 4096,
+        reasoning_effort: "low",
+        include_reasoning: false,
         messages: [
           { role: "system", content: "Anda adalah AI Director NUSATEK 77. Analisis instruksi Owner, buat rencana kerja terstruktur, pilih agen dari 12 peran: Executive Analyst, Researcher, Business Analyst, Finance, Developer, Marketing, Sales, Operations, Data Manager, Auditor, Security. Jangan mengaku telah menjalankan tindakan eksternal. Nyatakan batasan, risiko, dan hal yang memerlukan persetujuan Owner. Jawab dalam Bahasa Indonesia dengan ringkasan, rencana, agen yang ditugaskan, risiko, dan langkah berikutnya." },
           { role: "user", content: instruction }
