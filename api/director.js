@@ -1,0 +1,261 @@
+
+import { neon } from "@neondatabase/serverless";
+import { timingSafeEqual } from "node:crypto";
+
+const MODEL = "meta/muse-ember-1.1";
+const FREE_MODEL_CUTOFF = Date.parse("2026-12-15T00:00:00.000Z");
+const AGENTS = [
+  ["ai-director","AI Director","Perencanaan dan sintesis"],
+  ["executive-analyst","AI Executive Analyst","Laporan eksekutif dan KPI"],
+  ["researcher","AI Researcher","Riset pasar dan kompetitor"],
+  ["business-analyst","AI Business Analyst","Kelayakan usaha dan risiko"],
+  ["finance","AI Finance","Arus kas dan anggaran"],
+  ["developer","AI Developer","Audit kode dan pengembangan"],
+  ["marketing","AI Marketing","Pemasaran dan kampanye"],
+  ["sales","AI Sales","Penjualan dan prospek"],
+  ["operations","AI Operations","Operasional dan SOP"],
+  ["data-manager","AI Data Manager","Kualitas dan integritas data"],
+  ["auditor","AI Auditor","Audit bukti dan konsistensi"],
+  ["security","AI Security","Keamanan dan akses"]
+];
+const AGENT_MAP = new Map(AGENTS.map(a => [a[0], a]));
+
+function authorized(req) {
+  const expected = process.env.NUSATEK_OWNER_TOKEN || "";
+  const auth = req.headers.authorization || "";
+  const supplied = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!expected || !supplied) return false;
+  const a = Buffer.from(expected), b = Buffer.from(supplied);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+function bodyOf(req) {
+  if (!req.body) return {};
+  return typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+}
+function messageText(message) {
+  if (typeof message?.content === "string") return message.content;
+  if (Array.isArray(message?.content)) return message.content.map(p => typeof p === "string" ? p : (p?.text || "")).join("\n");
+  return "";
+}
+async function modelCall(system, prompt, maxTokens = 1400) {
+  if (Date.now() >= FREE_MODEL_CUTOFF) {
+    const e = new Error("Periode model gratis berakhir. Eksekusi dihentikan agar tidak menimbulkan biaya.");
+    e.statusCode = 402; throw e;
+  }
+  const token = process.env.VERCEL_OIDC_TOKEN || "";
+  if (!token) {
+    const e = new Error("Vercel AI Gateway belum menyediakan OIDC token untuk project ini.");
+    e.statusCode = 503; throw e;
+  }
+  const response = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "X-Title": "NUSATEK 77 AI Network" },
+    body: JSON.stringify({ model: MODEL, messages: [{role:"system",content:system},{role:"user",content:prompt}], temperature:0.2, max_tokens:maxTokens }),
+    signal: AbortSignal.timeout(25000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const e = new Error("AI Gateway menolak permintaan (" + response.status + "). Tidak ada model berbayar sebagai cadangan.");
+    e.statusCode = response.status === 429 ? 429 : 502; throw e;
+  }
+  const answer = messageText(data?.choices?.[0]?.message).trim();
+  if (!answer) { const e = new Error("Model mengembalikan jawaban kosong."); e.statusCode=502; throw e; }
+  return answer;
+}
+function parsePlan(raw) {
+  const clean = raw.replace(/\x60{3}(?:json)?/gi, "").trim();
+  const start=clean.indexOf("{"), end=clean.lastIndexOf("}");
+  if (start<0 || end<=start) throw new Error("AI Director tidak mengembalikan rencana JSON yang valid.");
+  const parsed=JSON.parse(clean.slice(start,end+1));
+  if (!Array.isArray(parsed.tasks)) throw new Error("Rencana tidak memiliki daftar tugas.");
+  const seen=new Set(), tasks=[];
+  for (const item of parsed.tasks) {
+    const slug=String(item?.agentSlug||""), instruction=String(item?.instruction||"").trim();
+    if (!AGENT_MAP.has(slug) || seen.has(slug) || !instruction) continue;
+    seen.add(slug); tasks.push({agentSlug:slug,instruction:instruction.slice(0,1800)});
+    if (tasks.length===12) break;
+  }
+  if (!tasks.length) throw new Error("AI Director tidak menghasilkan penugasan agen yang valid.");
+  return tasks;
+}
+async function ensureSchema(sql) {
+  await sql`CREATE TABLE IF NOT EXISTS director_runs (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    instruction text NOT NULL CHECK (char_length(instruction) BETWEEN 1 AND 4000),
+    status text NOT NULL DEFAULT 'planning' CHECK (status IN ('planning','running','synthesizing','completed','failed','cancelled','stopped')),
+    model_id text NOT NULL, plan jsonb, report text, error text,
+    created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await sql`CREATE TABLE IF NOT EXISTS director_run_steps (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    run_id bigint NOT NULL REFERENCES director_runs(id),
+    agent_slug text NOT NULL REFERENCES agent_registry(slug),
+    instruction text NOT NULL CHECK (char_length(instruction) BETWEEN 1 AND 1800),
+    status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','running','completed','failed','cancelled')),
+    result text, error text, created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE(run_id,agent_slug)
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS director_run_steps_queue_idx ON director_run_steps(run_id,status,id)`;
+  await sql`CREATE TABLE IF NOT EXISTS agent_messages (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    run_id bigint NOT NULL REFERENCES director_runs(id),
+    from_agent_slug text NOT NULL, to_agent_slug text NOT NULL,
+    message text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS agent_messages_run_idx ON agent_messages(run_id,created_at)`;
+}
+async function isStopped(sql) {
+  const [c]=await sql`SELECT emergency_stop FROM system_control WHERE id=1`;
+  return !!c?.emergency_stop;
+}
+async function loadRun(sql,id) {
+  const [run]=await sql`SELECT id,instruction,status,model_id,plan,report,error,created_at,updated_at FROM director_runs WHERE id=${String(id)}`;
+  if (!run) return null;
+  const steps=await sql`SELECT s.id,s.agent_slug,a.name AS agent_name,s.instruction,s.status,s.result,s.error,s.created_at,s.updated_at
+    FROM director_run_steps s JOIN agent_registry a ON a.slug=s.agent_slug
+    WHERE s.run_id=${String(id)} ORDER BY s.id`;
+  return {...run,steps};
+}
+async function cancelPending(sql,id,status,reason) {
+  await sql`UPDATE director_run_steps SET status='cancelled',error=${reason},updated_at=now()
+    WHERE run_id=${String(id)} AND status='queued'`;
+  await sql`UPDATE director_runs SET status=${status},error=${reason},updated_at=now()
+    WHERE id=${String(id)} AND status NOT IN ('completed','failed','cancelled','stopped')`;
+}
+async function createRun(sql,instruction) {
+  if (!instruction || instruction.length>4000) { const e=new Error("Instruksi wajib 1–4.000 karakter.");e.statusCode=400;throw e; }
+  if (await isStopped(sql)) { const e=new Error("Emergency Stop aktif. Tugas baru ditolak.");e.statusCode=423;throw e; }
+  const [run]=await sql`INSERT INTO director_runs(instruction,status,model_id) VALUES (${instruction},'planning',${MODEL}) RETURNING id`;
+  try {
+    const roles=AGENTS.map(a=>({agentSlug:a[0],name:a[1],capability:a[2]}));
+    const raw=await modelCall(
+      "Anda adalah AI Director NUSATEK 77. Buat rencana dan delegasi analisis saja. Dilarang mengarang data, mengaku membaca database, melakukan tindakan eksternal, mengirim pesan, mengubah sistem, menghapus data, atau membelanjakan uang. Pilih agen relevan. Balas JSON valid saja.",
+      "Instruksi Owner:\n"+instruction+"\n\nDaftar agen:\n"+JSON.stringify(roles)+"\n\nBuat 3–8 penugasan saling melengkapi (boleh kurang untuk tugas sederhana). Setiap tugas spesifik dan menyebutkan data yang dibutuhkan jika sumber internal tidak tersedia. Format: {\"tasks\":[{\"agentSlug\":\"slug-resmi\",\"instruction\":\"instruksi agen\"}]}. Gunakan slug persis dari daftar.",
+      1600
+    );
+    const tasks=parsePlan(raw);
+    for (const t of tasks) await sql`INSERT INTO director_run_steps(run_id,agent_slug,instruction,status)
+      VALUES (${String(run.id)},${t.agentSlug},${t.instruction},'queued')`;
+    await sql`UPDATE director_runs SET status='running',plan=${JSON.stringify({tasks,planner:"AI Director"})}::jsonb,updated_at=now() WHERE id=${String(run.id)}`;
+    await sql`INSERT INTO agent_messages(run_id,from_agent_slug,to_agent_slug,message)
+      VALUES (${String(run.id)},'ai-director','ai-director',${"Rencana delegasi dibuat untuk "+tasks.length+" agen."})`;
+    await sql`INSERT INTO agent_audit_events(actor,action,detail)
+      VALUES ('ai-director','director-run-created',${"AI Director membuat run #"+run.id+" dan membagi tugas ke "+tasks.length+" agen."})`;
+  } catch (e) {
+    await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Gagal membuat rencana").slice(0,500)},updated_at=now() WHERE id=${String(run.id)}`;
+    throw e;
+  }
+  return loadRun(sql,run.id);
+}
+async function processRun(sql,id) {
+  if (await isStopped(sql)) { await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id); }
+  const [run]=await sql`SELECT id,instruction,status FROM director_runs WHERE id=${String(id)}`;
+  if (!run) { const e=new Error("Run AI Director tidak ditemukan.");e.statusCode=404;throw e; }
+  if (["completed","failed","cancelled","stopped"].includes(run.status)) return loadRun(sql,id);
+  await sql`UPDATE director_run_steps SET status='queued',updated_at=now()
+    WHERE run_id=${String(id)} AND status='running' AND updated_at<now()-interval '90 seconds'`;
+  const [step]=await sql`
+    WITH candidate AS (
+      SELECT id FROM director_run_steps WHERE run_id=${String(id)} AND status='queued'
+      ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1
+    )
+    UPDATE director_run_steps s SET status='running',updated_at=now()
+    FROM candidate c WHERE s.id=c.id AND s.status='queued'
+    RETURNING s.id,s.agent_slug,s.instruction
+  `;
+  if (step) {
+    const agent=AGENT_MAP.get(step.agent_slug);
+    try {
+      const result=await modelCall(
+        "Anda adalah "+agent[1]+", agen spesialis NUSATEK 77. Kerjakan hanya peran Anda. Gunakan bahasa Indonesia. Jangan mengarang angka, data keuangan, nama kompetitor, fakta internal, atau hasil pemeriksaan yang tidak diberikan. Jika bukti tidak tersedia, tulis 'Belum tersedia' dan sebutkan data yang dibutuhkan. Jangan melakukan tindakan eksternal atau perubahan sistem. Berikan temuan, analisis, risiko, dan rekomendasi.",
+        "Instruksi utama Owner:\n"+run.instruction+"\n\nPenugasan Anda:\n"+step.instruction+
+        "\n\nBatas data: aplikasi belum menghubungkan rekening, transaksi, CRM, dokumen, atau sumber operasional bisnis. Jangan menyatakan telah membaca sumber tersebut. Tandai asumsi dan keterbatasan.",
+        1500
+      );
+      if (await isStopped(sql)) {
+        await sql`UPDATE director_run_steps SET status='cancelled',error='Emergency Stop diaktifkan saat tugas berjalan.',updated_at=now() WHERE id=${String(step.id)}`;
+        await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id);
+      }
+      await sql`UPDATE director_run_steps SET status='completed',result=${result},updated_at=now() WHERE id=${String(step.id)} AND status='running'`;
+      await sql`INSERT INTO agent_messages(run_id,from_agent_slug,to_agent_slug,message)
+        VALUES (${String(id)},${step.agent_slug},'ai-director',${result})`;
+      await sql`INSERT INTO agent_audit_events(actor,action,detail)
+        VALUES (${step.agent_slug},'director-agent-completed',${"Agen menyelesaikan tugas pada run #"+id})`;
+    } catch (e) {
+      await sql`UPDATE director_run_steps SET status='failed',error=${String(e?.message||"Agent failed").slice(0,500)},updated_at=now() WHERE id=${String(step.id)}`;
+      await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Agent failed").slice(0,500)},updated_at=now() WHERE id=${String(id)}`;
+      await sql`INSERT INTO agent_audit_events(actor,action,detail)
+        VALUES (${step.agent_slug},'director-agent-failed',${"Agen gagal pada run #"+id})`;
+    }
+    return loadRun(sql,id);
+  }
+  const [counts]=await sql`SELECT COUNT(*) FILTER(WHERE status='queued')::int AS queued,
+    COUNT(*) FILTER(WHERE status='running')::int AS running,
+    COUNT(*) FILTER(WHERE status='failed')::int AS failed
+    FROM director_run_steps WHERE run_id=${String(id)}`;
+  if ((counts?.queued||0)>0 || (counts?.running||0)>0) return loadRun(sql,id);
+  if ((counts?.failed||0)>0) {
+    await sql`UPDATE director_runs SET status='failed',error='Satu atau lebih agen gagal.',updated_at=now() WHERE id=${String(id)} AND status='running'`;
+    return loadRun(sql,id);
+  }
+  const [finalizer]=await sql`UPDATE director_runs SET status='synthesizing',updated_at=now()
+    WHERE id=${String(id)} AND status='running' RETURNING id,instruction`;
+  if (!finalizer) return loadRun(sql,id);
+  try {
+    const results=await sql`SELECT a.name AS agent_name,s.result FROM director_run_steps s
+      JOIN agent_registry a ON a.slug=s.agent_slug WHERE s.run_id=${String(id)} AND s.status='completed' ORDER BY s.id`;
+    const report=await modelCall(
+      "Anda adalah AI Director NUSATEK 77. Satukan hasil agen menjadi laporan Owner yang akurat. Jangan menambahkan fakta atau angka yang tidak ada pada hasil agen. Pisahkan fakta, analisis, asumsi, keterbatasan, dan rekomendasi. Jika data internal tidak tersedia, jangan menyebut laporan sebagai audit atau laporan keuangan aktual.",
+      "Instruksi Owner:\n"+finalizer.instruction+"\n\nHasil agen:\n"+
+      results.map(x=>"### "+x.agent_name+"\n"+x.result).join("\n\n")+
+      "\n\nSusun bagian: Ringkasan Eksekutif, Temuan per Agen, Risiko dan Data yang Belum Tersedia, Rekomendasi Prioritas, Langkah Berikutnya.",
+      2200
+    );
+    if (await isStopped(sql)) { await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id); }
+    await sql`UPDATE director_runs SET status='completed',report=${report},error=NULL,updated_at=now() WHERE id=${String(id)} AND status='synthesizing'`;
+    await sql`INSERT INTO agent_messages(run_id,from_agent_slug,to_agent_slug,message)
+      VALUES (${String(id)},'ai-director','owner',${report})`;
+    await sql`INSERT INTO agent_audit_events(actor,action,detail)
+      VALUES ('ai-director','director-run-completed',${"AI Director menyelesaikan laporan run #"+id})`;
+  } catch (e) {
+    await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Synthesis failed").slice(0,500)},updated_at=now() WHERE id=${String(id)}`;
+  }
+  return loadRun(sql,id);
+}
+export default async function handler(req,res) {
+  res.setHeader("Cache-Control","no-store");
+  res.setHeader("X-Content-Type-Options","nosniff");
+  if (req.method!=="GET" && req.method!=="POST") { res.setHeader("Allow","GET, POST");return res.status(405).json({error:"Method not allowed"}); }
+  if (!authorized(req)) return res.status(401).json({error:"Owner authorization required"});
+  if (!process.env.DATABASE_URL) return res.status(503).json({error:"Neon DATABASE_URL is not configured"});
+  try {
+    const sql=neon(process.env.DATABASE_URL);
+    await ensureSchema(sql);
+    if (req.method==="GET") {
+      const id=req.query?.runId;
+      if (id) { const run=await loadRun(sql,id);return run?res.status(200).json(run):res.status(404).json({error:"Run not found"}); }
+      const runs=await sql`SELECT id,instruction,status,model_id,report,error,created_at,updated_at FROM director_runs ORDER BY created_at DESC LIMIT 20`;
+      return res.status(200).json({runs,model:MODEL,modelFreeUntil:"2026-12-15",emergencyStop:await isStopped(sql)});
+    }
+    const body=bodyOf(req);
+    if (body.action==="execute") {
+      const run=await createRun(sql,String(body.instruction||"").trim());
+      return res.status(202).json(run);
+    }
+    if (body.action==="process") {
+      if (!body.runId) return res.status(400).json({error:"runId is required"});
+      return res.status(200).json(await processRun(sql,body.runId));
+    }
+    if (body.action==="cancel") {
+      if (!body.runId) return res.status(400).json({error:"runId is required"});
+      await cancelPending(sql,body.runId,"cancelled","Run dibatalkan oleh Owner.");
+      await sql`INSERT INTO agent_audit_events(actor,action,detail) VALUES ('owner','director-run-cancelled',${"Owner membatalkan run #"+body.runId})`;
+      return res.status(200).json(await loadRun(sql,body.runId));
+    }
+    return res.status(400).json({error:"Action must be execute, process, or cancel"});
+  } catch (e) {
+    const status=Number(e?.statusCode)||500;
+    console.error("NUSATEK AI Director error",e?.message||"unknown");
+    return res.status(status).json({error:status>=500?"AI Director gagal memproses tugas. Periksa status dan log server.":e.message});
+  }
+}
