@@ -20,6 +20,8 @@ jobs:
           node --check api/free-agents.js
           node --check api/skill-reports.js
           node --check api/code-workspace.js
+          node --check api/whatsapp-report.js
+          node --check lib/whatsapp.js
       - name: Check inline dashboard JavaScript
         run: |
           node <<'NODE'
