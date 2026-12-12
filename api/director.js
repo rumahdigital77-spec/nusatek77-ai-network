@@ -15,7 +15,8 @@ const AGENTS = [
   ["operations","AI Operations","Operasional dan SOP"],
   ["data-manager","AI Data Manager","Kualitas dan integritas data"],
   ["auditor","AI Auditor","Audit bukti dan konsistensi"],
-  ["security","AI Security","Keamanan dan akses"]
+  ["security","AI Security","Keamanan dan akses"],
+  ["android-app-builder","Android App Builder","Pembuatan aplikasi Android, APK/AAB, pengujian dan perbaikan build"]
 ];
 const AGENT_MAP = new Map(AGENTS.map(a => [a[0], a]));
 
