@@ -35,12 +35,12 @@ function responseCapture() {
     json(value) { this.payload = value; return this; }
   };
 }
-async function callDirector(action, extra = {}) {
+async function callDirector(action, extra = {}, method = "POST") {
   const token = process.env.NUSATEK_OWNER_TOKEN || "";
   if (!token) throw new Error("NUSATEK_OWNER_TOKEN belum dikonfigurasi.");
   const req = {
-    method: "POST", headers: { authorization: "Bearer " + token },
-    query: {}, body: { action, ...extra }
+    method, headers: { authorization: "Bearer " + token },
+    query: method === "GET" ? extra : {}, body: method === "GET" ? undefined : { action, ...extra }
   };
   const res = responseCapture();
   await directorHandler(req, res);
@@ -146,7 +146,7 @@ async function handleOwnerMessage(sql, text) {
   }
   const resultMatch = input.match(/^HASIL\s+(\d+)$/i);
   if (resultMatch) {
-    const run = await callDirector("process", { runId: resultMatch[1] });
+    const run = await callDirector(null, { runId: resultMatch[1] }, "GET");
     if (run.status === "completed") return "HASIL RUN #" + run.id + "\n\n" + String(run.report || "").slice(0,3500);
     const lines = (run.steps || []).map(x => "• " + x.agent_name + ": " + x.status + (x.result ? " — " + String(x.result).slice(0,180) : ""));
     return ["RUN #" + run.id + " · " + run.status, ...lines, "Kirim LANJUT " + run.id + " untuk melanjutkan antrean."].join("\n");
