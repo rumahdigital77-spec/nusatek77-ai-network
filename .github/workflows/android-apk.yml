@@ -55,7 +55,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: nusatek77-android-${{ inputs.build_type }}-apk
+          name: nusatek77-android-${{ inputs.build_type || 'debug' }}-apk
           path: android/**/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14
