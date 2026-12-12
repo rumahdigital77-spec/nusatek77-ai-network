@@ -143,7 +143,7 @@ function extractJsonObject(raw) {
     const ch = text[i];
     if (inString) {
       if (escaped) escaped = false;
-      else if (ch === "\\\\") escaped = true;
+      else if (ch === "\\") escaped = true;
       else if (ch === '"') inString = false;
       continue;
     }
@@ -250,7 +250,7 @@ async function createRun(sql,instruction,documentIds=[]) {
         "Anda adalah formatter JSON. Perbaiki JSON yang rusak menjadi JSON valid. Pertahankan maksud, tugas, slug resmi, dan isi instruksi. Jangan menambah fakta atau tugas baru. Balas hanya satu objek JSON tanpa markdown.",
         "Daftar slug agen resmi: " + AGENTS.map(a => a[0]).join(", ") +
         "\n\nJSON yang perlu diperbaiki:\n" + String(raw).slice(0, 9000) +
-        "\n\nKembalikan format persis {\\"tasks\\":[{\\"agentSlug\\":\\"slug-resmi\\",\\"instruction\\":\\"instruksi\\\"}]}. Pastikan semua string di-escape dengan benar dan JSON dapat diparse.",
+        "\n\nKembalikan satu objek JSON dengan properti tasks berupa array. Setiap item wajib memiliki agentSlug dan instruction. Gunakan tanda kutip JSON normal, escape karakter di dalam string, dan jangan sertakan markdown.",
         900
       );
       tasks = parsePlan(repair);
