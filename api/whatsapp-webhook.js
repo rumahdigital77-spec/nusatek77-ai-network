@@ -51,7 +51,7 @@ async function sendText(to, message) {
   const token = process.env.WHATSAPP_ACCESS_TOKEN || "";
   const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || "";
   if (!token || !phoneId) throw new Error("WhatsApp Cloud API belum dikonfigurasi.");
-  const response = await fetch("https://graph.facebook.com/" + (process.env.WHATSAPP_GRAPH_VERSION || "v22.0") + "/" + phoneId + "/messages", {
+  const response = await fetch("https://graph.facebook.com/" + (process.env.WHATSAPP_GRAPH_VERSION || "v27.0") + "/" + phoneId + "/messages", {
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: JSON.stringify({
