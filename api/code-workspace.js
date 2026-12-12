@@ -1,4 +1,5 @@
 import { authorized, sameOrigin } from "../lib/owner-auth.js";
+import { notifyWhatsApp } from "../lib/whatsapp.js";
 const OWNER=process.env.GITHUB_OWNER||"rumahdigital77-spec";
 const REPO=process.env.GITHUB_REPO||"nusatek77-ai-network";
 const PROJECT=process.env.VERCEL_PROJECT_ID||"prj_yqOIlKXhkdGW8azKTZoCVc43QDjd";
@@ -20,9 +21,9 @@ export default async function handler(req,res){
  await gh("/repos/"+OWNER+"/"+REPO+"/git/refs",{method:"POST",body:JSON.stringify({ref:"refs/heads/"+branch,sha:base.object.sha})});
  for(const x of files){let sha;try{sha=(await gh("/repos/"+OWNER+"/"+REPO+"/contents/"+x.path+"?ref="+encodeURIComponent(branch))).sha}catch(e){}await gh("/repos/"+OWNER+"/"+REPO+"/contents/"+x.path,{method:"PUT",body:JSON.stringify({message:String(b.message||"AI proposed code change").slice(0,120),content:Buffer.from(x.content,"utf8").toString("base64"),branch,...(sha?{sha}:{})})});}
  const pr=await gh("/repos/"+OWNER+"/"+REPO+"/pulls",{method:"POST",body:JSON.stringify({title:String(b.title||"AI proposed changes").slice(0,200),body:String(b.body||"Perubahan disiapkan AI NUSATEK 77. Periksa diff dan jalankan tes sebelum merge.").slice(0,4000),head:branch,base:"main",draft:true})});
- return send(res,201,{ok:true,branch,pullRequest:{number:pr.number,url:pr.html_url,state:pr.state,draft:pr.draft},productionChanged:false});}
+ await notifyWhatsApp("NUSATEK 77 · GITHUB\nDraft Pull Request #"+pr.number+" dibuat: "+pr.html_url);return send(res,201,{ok:true,branch,pullRequest:{number:pr.number,url:pr.html_url,state:pr.state,draft:pr.draft},productionChanged:false});}
  if(b.action==="preview-deploy"){if(!configured.vercel)return send(res,503,{error:"VERCEL_TOKEN, VERCEL_PROJECT_ID, atau VERCEL_TEAM_ID belum dikonfigurasi."});const ref=String(b.branch||"");if(!/^ai\/[a-z0-9-]{1,60}$/.test(ref))return send(res,400,{error:"Hanya branch ai/* yang boleh dideploy ke Preview."});
- const r=await fetch("https://api.vercel.com/v13/deployments?teamId="+encodeURIComponent(TEAM),{method:"POST",headers:{"Authorization":"Bearer "+process.env.VERCEL_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({name:"nusatek77-ai-network",project:PROJECT,target:"preview",gitSource:{type:"github",org:OWNER,repo:REPO,ref}})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error("Vercel API "+r.status+": "+String(d.error?.message||"deployment failed").slice(0,160));return send(res,202,{ok:true,deploymentId:d.id,url:d.url?"https://"+d.url:null,state:d.readyState||"BUILDING",target:"preview"});}
+ const r=await fetch("https://api.vercel.com/v13/deployments?teamId="+encodeURIComponent(TEAM),{method:"POST",headers:{"Authorization":"Bearer "+process.env.VERCEL_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({name:"nusatek77-ai-network",project:PROJECT,target:"preview",gitSource:{type:"github",org:OWNER,repo:REPO,ref}})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error("Vercel API "+r.status+": "+String(d.error?.message||"deployment failed").slice(0,160));await notifyWhatsApp("NUSATEK 77 · VERCEL PREVIEW\nDeployment Preview diminta untuk branch "+ref+". Status: "+(d.readyState||"BUILDING")+".");return send(res,202,{ok:true,deploymentId:d.id,url:d.url?"https://"+d.url:null,state:d.readyState||"BUILDING",target:"preview"});}
  return send(res,400,{error:"Action must be create-pr or preview-deploy"});
  }catch(e){console.error("workspace action failed",e?.message||"unknown");return send(res,500,{error:String(e?.message||"Workspace action failed").slice(0,250)});}
 }
