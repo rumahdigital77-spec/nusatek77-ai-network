@@ -204,7 +204,8 @@ async function sendWhatsAppAction(action){
  catch(e){whatsappError=e.message;toast(e.message)}
  finally{whatsappBusy=false;await loadWhatsAppReport();if(cur==="wa")draw()}
 }
-\nfunction skillStatus(label,value){
+
+function skillStatus(label,value){
  var map={
   completed:["Selesai",""],created:["Dibuat",""],stored_in_skill_registry:["Tersimpan di Neon",""],preview_seed_only:["Data contoh Preview · belum disimpan","w"],
   desk_review_only:["Desk review saja","w"],not_tested:["Belum diuji operasional","w"],
