@@ -11,9 +11,10 @@ const AGENTS = [
   ["marketing","AI Marketing","Strategi pemasaran dan draf konten"],
   ["sales","AI Sales","Penjualan dan pengelolaan prospek"],
   ["operations","AI Operations","Operasional dan SOP"],
-  ["data-manager","AI Data Manager","Dokumentasi dan integritas data"],
-  ["auditor","AI Auditor","Pemeriksaan hasil dan kepatuhan"],
-  ["security","AI Security","Pemeriksaan keamanan dan akses"],
+  ["hr","AI HR","Rekrutmen, pengembangan SDM, dan kebijakan HR"],
+  ["legal","AI Legal","Telaah kontrak, kepatuhan, dan risiko hukum"],
+  ["customer-service","AI Customer Service","Layanan pelanggan, respons, dan eskalasi"],
+  ["data-analyst","AI Data Analyst","Analisis data, kualitas, dan insight"],
   ["android-app-builder","AI Android App Builder","Desain UI aplikasi, konversi website ke Android, pengembangan aplikasi Android, build dan validasi APK/AAB"]
 ];
 
@@ -24,6 +25,8 @@ async function setupDatabase(sql) {
   await sql`CREATE TABLE IF NOT EXISTS agent_tasks (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, agent_slug text NOT NULL REFERENCES agent_registry(slug), instruction text NOT NULL CHECK (char_length(instruction) BETWEEN 1 AND 4000), status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued','completed','cancelled')), result text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`;
   await sql`CREATE INDEX IF NOT EXISTS agent_tasks_status_created_idx ON agent_tasks(status, created_at DESC)`;
   await sql`CREATE TABLE IF NOT EXISTS agent_audit_events (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, actor text NOT NULL, action text NOT NULL, detail text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`;
+  await sql`UPDATE agent_registry SET enabled=false, ordinal=ordinal+100 WHERE slug IN ('data-manager','auditor','security')`;
+  await sql`UPDATE agent_registry SET ordinal=ordinal+100 WHERE slug IN ('android-app-builder','hr','legal','customer-service','data-analyst')`;
   for (const [ordinal, agent] of AGENTS.entries()) {
     await sql`INSERT INTO agent_registry(slug, name, description, ordinal) VALUES (${agent[0]}, ${agent[1]}, ${agent[2]}, ${ordinal + 1}) ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description, ordinal = EXCLUDED.ordinal`;
   }
@@ -45,6 +48,10 @@ function agentOutput(slug, instruction) {
     "data-manager": "Rencana data: inventaris sumber, klasifikasi, pemilik, kualitas, retensi, akses minimum, backup, dan aturan perubahan. Tidak membaca data bisnis.",
     "auditor": "Checklist audit: otorisasi, kelengkapan bukti, konsistensi, pemisahan tugas, risiko, pengecualian, dan tindak lanjut. Kesimpulan final memerlukan bukti.",
     "security": "Checklist keamanan: autentikasi, otorisasi server-side, secret management, validasi input, rate limit, audit trail, backup, dan respons insiden. Tidak melakukan pemindaian eksternal.",
+    "hr": "Kerangka HR: kebutuhan posisi, kompetensi, proses rekrutmen, onboarding, pelatihan, evaluasi, retensi, dan kepatuhan ketenagakerjaan. Jangan menyimpulkan hukum tanpa sumber yang berlaku.",
+    "legal": "Telaah awal: identifikasi yurisdiksi, para pihak, kewajiban, risiko, klausul, tenggat, dan pertanyaan untuk penasihat hukum. Bukan nasihat hukum final.",
+    "customer-service": "Kerangka layanan: pahami masalah pelanggan, rangkum fakta, susun jawaban empatik, tentukan SLA dan eskalasi. Jangan mengirim pesan ke pelanggan.",
+    "data-analyst": "Analisis data hanya dari dataset yang dilampirkan: validasi kolom, kualitas, tren, anomali, metode, keterbatasan, dan insight. Jangan mengarang angka.",
     "android-app-builder": "Alur Android: terima spesifikasi dan desain dari AI Director/Business Analyst; koordinasikan source code dengan AI Developer; siapkan konfigurasi Android (WebView/Capacitor atau native sesuai kebutuhan), signing dan build APK/AAB pada runner Android yang tersedia; periksa log build, kompatibilitas, izin, keamanan, ukuran, dan hasil instalasi; serahkan artefak hanya setelah QA/Auditor lulus. Jika Android SDK/runner/keystore tidak tersedia, laporkan sebagai prasyarat yang belum tersedia dan jangan mengklaim APK/AAB sudah dibuat.",
   };
   return ["MODE GRATIS — EKSEKUSI BERBASIS ATURAN (BUKAN LLM).","Instruksi: " + task,guidance[slug] || "Susun langkah kerja, bukti, risiko, dan kriteria selesai.","Batasan: tidak memakai GPT/Gemini/Claude, tidak mengakses sistem eksternal, tidak mengirim pesan, tidak membelanjakan uang, dan tidak mengubah data produksi."].join("\n\n");
@@ -61,11 +68,11 @@ export default async function handler(req, res) {
     const body = req.method === "POST" ? (typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {})) : {};
     if (body.action === "setup") {
       await setupDatabase(sql);
-      return res.status(200).json({ ok: true, setup: true, message: "Neon database siap; 13 agent terdaftar." });
+      return res.status(200).json({ ok: true, setup: true, message: "Neon database siap; 13 agen spesialis dan AI Director terdaftar." });
     }
     const [control] = await sql`SELECT emergency_stop FROM system_control WHERE id = 1`;
     if (req.method === "GET") {
-      const agents = await sql`SELECT slug, name, description, enabled FROM agent_registry ORDER BY ordinal`;
+      const agents = await sql`SELECT slug, name, description, enabled FROM agent_registry WHERE enabled=true ORDER BY ordinal`;
       const tasks = await sql`SELECT id, agent_slug, instruction, status, result, created_at, updated_at FROM agent_tasks ORDER BY created_at DESC LIMIT 50`;
       const audit = await sql`SELECT id, actor, action, detail, created_at FROM agent_audit_events ORDER BY created_at DESC LIMIT 50`;
       return res.status(200).json({ mode: "free-rule-based", emergencyStop: !!control?.emergency_stop, agents, tasks, audit });

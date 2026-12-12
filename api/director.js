@@ -4,18 +4,18 @@ import { authorized } from "../lib/owner-auth.js";
 
 const MODEL = "Free AI Failover (Groq → Gemini → OpenRouter)";
 const AGENTS = [
-  ["ai-director","AI Director","Perencanaan dan sintesis"],
   ["executive-analyst","AI Executive Analyst","Laporan eksekutif dan KPI"],
   ["researcher","AI Researcher","Riset pasar dan kompetitor"],
   ["business-analyst","AI Business Analyst","Kelayakan usaha dan risiko"],
-  ["finance","AI Finance","Arus kas dan anggaran"],
-  ["developer","AI Developer","Audit kode dan pengembangan"],
-  ["marketing","AI Marketing","Pemasaran dan kampanye"],
-  ["sales","AI Sales","Penjualan dan prospek"],
+  ["finance","AI Finance","Anggaran dan analisis keuangan"],
+  ["developer","AI Developer","Audit kode dan pengembangan aplikasi"],
+  ["marketing","AI Marketing","Strategi pemasaran dan draf konten"],
+  ["sales","AI Sales","Penjualan dan pengelolaan prospek"],
   ["operations","AI Operations","Operasional dan SOP"],
-  ["data-manager","AI Data Manager","Kualitas dan integritas data"],
-  ["auditor","AI Auditor","Audit bukti dan konsistensi"],
-  ["security","AI Security","Keamanan dan akses"],
+  ["hr","AI HR","Rekrutmen, pengembangan SDM, dan kebijakan HR"],
+  ["legal","AI Legal","Telaah kontrak, kepatuhan, dan risiko hukum; bukan pengganti penasihat hukum"],
+  ["customer-service","AI Customer Service","Layanan pelanggan, respons, dan eskalasi"],
+  ["data-analyst","AI Data Analyst","Analisis data, kualitas, dan insight"],
   ["android-app-builder","AI Android App Builder","Desain UI Android, konversi website, implementasi/build APK dan AAB, pemeriksaan hasil build"]
 ];
 const AGENT_MAP = new Map(AGENTS.map(a => [a[0], a]));

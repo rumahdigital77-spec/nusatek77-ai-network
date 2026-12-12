@@ -46,3 +46,12 @@ Peran ke-13 tersedia di registry dan AI Director. SOP mencakup spesifikasi/desai
 
 ## Pengujian dan rilis
 Uji di Preview terlebih dahulu: koneksi Owner, bootstrap Neon, GROQ_API_KEY, eksekusi run, hasil per agen, laporan akhir, Emergency Stop, dan pemulihan. Jangan merge atau deploy ke Production sebelum pengujian serta persetujuan eksplisit Owner.
+
+
+## WhatsApp Owner Gateway (Revisi C)
+
+- Owner dapat mengirim instruksi teks ke WhatsApp Business nomor sistem.
+- Meta webhook memverifikasi signature dan allowlist nomor Owner.
+- Pesan disimpan di antrean Neon, diproses AI Director dan 13 agen spesialis, lalu hasil dikirim kembali ke WhatsApp.
+- Setup, secrets, keterbatasan waktu pemrosesan, dan pengujian: `docs/whatsapp-owner-gateway.md`.
+- Terapkan migrasi `db/migrations/003_whatsapp_gateway_and_13_agents.sql` ke database Preview terlebih dahulu.

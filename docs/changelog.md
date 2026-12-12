@@ -30,3 +30,11 @@ Permintaan Owner: hapus menu yang dinilai kurang baik.
 - Menambah agen ke-13: AI Android App Builder pada registry Free Agent, AI Director, UI AI Agents, dan Skill Team Report.
 - Menambahkan SOP spesifikasi/desain → Developer → Android Builder → Auditor/QA → Owner.
 - Menambahkan dokumentasi prasyarat build APK/AAB dan larangan mengklaim artefak yang belum dibuat.
+
+## Revisi C — WhatsApp Owner Gateway
+- Menambahkan endpoint webhook Meta untuk menerima pesan teks, memverifikasi challenge dan signature, serta membatasi pengirim hanya ke nomor Owner.
+- Menambahkan antrean pesan WhatsApp di Neon dan worker terjadwal yang menghubungkan pesan Owner ke AI Director.
+- Menambahkan balasan penerimaan, perintah STATUS, dan pengiriman hasil akhir kembali ke WhatsApp.
+- Menambahkan workflow GitHub Actions setiap 5 menit dan dokumentasi konfigurasi Meta/Vercel/GitHub.
+- Menyelaraskan registry dan daftar penugasan menjadi 13 spesialis: Executive Analyst, Researcher, Business Analyst, Finance, Developer, Marketing, Sales, Operations, HR, Legal, Customer Service, Data Analyst, Android App Builder. AI Director menjadi koordinator terpisah.
+- Peran legacy Data Manager, Auditor, Security dinonaktifkan dari registry aktif tanpa menghapus riwayat tugasnya.

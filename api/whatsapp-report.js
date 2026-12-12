@@ -9,7 +9,7 @@ function numberHint() {
   return value.length > 4 ? "••••" + value.slice(-4) : "";
 }
 async function buildReport(sql) {
-  const [agents] = await sql`SELECT COUNT(*)::int AS total, COUNT(*) FILTER(WHERE enabled)::int AS enabled FROM agent_registry`;
+  const [agents] = await sql`SELECT COUNT(*) FILTER(WHERE enabled)::int AS total, COUNT(*) FILTER(WHERE enabled)::int AS enabled FROM agent_registry`;
   const runs = await sql`SELECT status, COUNT(*)::int AS total FROM director_runs WHERE created_at >= now()-interval '24 hours' GROUP BY status`;
   const steps = await sql`SELECT status, COUNT(*)::int AS total FROM director_run_steps WHERE created_at >= now()-interval '24 hours' GROUP BY status`;
   const tasks = await sql`SELECT status, COUNT(*)::int AS total FROM agent_tasks WHERE created_at >= now()-interval '24 hours' GROUP BY status`;
