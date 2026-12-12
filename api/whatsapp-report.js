@@ -1,6 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { authorized, sameOrigin } from "../lib/owner-auth.js";
-import { sendWhatsAppMessage, whatsappStatus } from "../lib/whatsapp.js";
+import { sendWhatsAppMessage, sendWhatsAppMessages, whatsappStatus } from "../lib/whatsapp.js";
 
 function json(res, status, data) { return res.status(status).json(data); }
 function bodyOf(req) { return typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {}); }
@@ -26,7 +26,7 @@ async function buildReport(sql) {
     "SKILL: " + (skills?.total || 0) + " artefak · " + (skills?.tested || 0) + " lulus uji operasional · " + (skills?.approved || 0) + " disetujui · " + (skills?.applied || 0) + " diterapkan",
     "AKTIVITAS TERAKHIR:"
   ];
-  for (const item of audit.slice(0, 8)) {
+  for (const item of audit.slice(0, 30)) {
     const when = new Date(item.created_at).toLocaleTimeString("id-ID", { timeZone: "Asia/Makassar", hour: "2-digit", minute: "2-digit" });
     lines.push("• " + when + " · " + item.actor + " · " + item.action + " — " + String(item.detail || "").slice(0, 100));
   }
@@ -69,7 +69,7 @@ export default async function handler(req, res) {
       : await buildReport(sql);
     if (!["send-test", "send-report"].includes(body.action)) return json(res, 400, { error: "Action harus send-test atau send-report." });
     try {
-      const result = await sendWhatsAppMessage(message);
+      const result = body.action === "send-test" ? await sendWhatsAppMessage(message) : await sendWhatsAppMessages(message);
       await sql`INSERT INTO whatsapp_delivery_log(delivery_type,status,message_id,detail) VALUES (${body.action},'accepted',${result.messageId},'Meta WhatsApp API menerima pesan')`;
       return json(res, 200, { ok: true, message: body.action === "send-test" ? "Tes WhatsApp diterima API." : "Laporan WhatsApp diterima API.", messageId: result.messageId });
     } catch (error) {
