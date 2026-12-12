@@ -4,9 +4,9 @@ Pusat kendali multi-agent NUSATEK 77. Owner adalah administrator dan pemegang pe
 
 ## Status implementasi pada branch Preview
 - Owner Control Center mempertahankan desain utama. Dashboard lama masih memuat sebagian angka contoh dan belum boleh dipakai sebagai laporan keuangan aktual.
-- Neon PostgreSQL menyimpan registry 12 agen, task Free Agent Mode, kontrol Emergency Stop, audit, run AI Director, penugasan, hasil, dan pesan antaragen.
+- Neon PostgreSQL menyimpan registry 13 agen, task Free Agent Mode, kontrol Emergency Stop, audit, run AI Director, penugasan, hasil, dan pesan antaragen.
 - `/api/director` menjalankan AI Director: merencanakan delegasi, menjalankan peran agen terpilih melalui model bersama, menyatukan hasil, dan menyimpan laporan di Neon.
-- Dua belas agen adalah 12 peran spesialis yang memakai satu model bersama, bukan 12 langganan/model terpisah.
+- Tiga belas agen adalah 13 peran spesialis yang memakai satu model bersama, bukan 13 langganan/model terpisah. Peran tambahan: AI Android App Builder.
 - Owner token diwajibkan pada server. Token browser hanya disimpan di sessionStorage untuk sesi tab.
 - Perubahan ini berada di branch Preview; Production/main belum diubah.
 
@@ -23,6 +23,9 @@ Pusat kendali multi-agent NUSATEK 77. Owner adalah administrator dan pemegang pe
 - Agen hanya menghasilkan analisis dan draf. Tidak ada pembayaran, penghapusan, publikasi, email, atau perubahan sistem otomatis.
 - Emergency Stop server-side menolak tugas baru dan menghentikan pemrosesan lanjutan. Permintaan model yang sedang berlangsung mungkin perlu selesai sebelum pemeriksaan stop berikutnya.
 - Persetujuan risiko dan integrasi eksternal tetap memerlukan implementasi terpisah.
+
+## Agen Android App Builder
+Peran ke-13 tersedia di registry dan AI Director. SOP mencakup spesifikasi/desain → Developer → Android Builder → Auditor/QA → Owner. Build APK/AAB nyata masih memerlukan Android SDK/Gradle runner, signing keystore, dan perangkat/emulator uji; lihat `docs/android-app-builder.md`.
 
 ## Teknologi
 - Hosting: Vercel.

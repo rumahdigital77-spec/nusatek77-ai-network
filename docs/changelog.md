@@ -25,3 +25,8 @@ Permintaan Owner: hapus menu yang dinilai kurang baik.
 **Verifikasi:** `node --check` lolos untuk semua inline script; 12 halaman tersisa dirender di jsdom dan hasilnya identik dengan baseline; tidak ada galat runtime baru. Belum diuji di browser nyata atau Preview Vercel.
 
 **Catatan:** prinsip lama "pertahankan nama menu" (`docs/repair-status.md`) dikesampingkan untuk enam menu ini atas permintaan eksplisit Owner.
+
+## Revisi Android App Builder — 13 Desember 2026
+- Menambah agen ke-13: AI Android App Builder pada registry Free Agent, AI Director, UI AI Agents, dan Skill Team Report.
+- Menambahkan SOP spesifikasi/desain → Developer → Android Builder → Auditor/QA → Owner.
+- Menambahkan dokumentasi prasyarat build APK/AAB dan larangan mengklaim artefak yang belum dibuat.

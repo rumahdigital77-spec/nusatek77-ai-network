@@ -13,7 +13,8 @@ const AGENTS = [
   ["operations","AI Operations","Operasional dan SOP"],
   ["data-manager","AI Data Manager","Dokumentasi dan integritas data"],
   ["auditor","AI Auditor","Pemeriksaan hasil dan kepatuhan"],
-  ["security","AI Security","Pemeriksaan keamanan dan akses"]
+  ["security","AI Security","Pemeriksaan keamanan dan akses"],
+  ["android-app-builder","AI Android App Builder","Desain UI aplikasi, konversi website ke Android, pengembangan aplikasi Android, build dan validasi APK/AAB"]
 ];
 
 
@@ -43,7 +44,8 @@ function agentOutput(slug, instruction) {
     "operations": "Kerangka operasional: proses saat ini, pemilik, input/output, SLA, kontrol kualitas, pengecualian, eskalasi, dan versi SOP.",
     "data-manager": "Rencana data: inventaris sumber, klasifikasi, pemilik, kualitas, retensi, akses minimum, backup, dan aturan perubahan. Tidak membaca data bisnis.",
     "auditor": "Checklist audit: otorisasi, kelengkapan bukti, konsistensi, pemisahan tugas, risiko, pengecualian, dan tindak lanjut. Kesimpulan final memerlukan bukti.",
-    "security": "Checklist keamanan: autentikasi, otorisasi server-side, secret management, validasi input, rate limit, audit trail, backup, dan respons insiden. Tidak melakukan pemindaian eksternal."
+    "security": "Checklist keamanan: autentikasi, otorisasi server-side, secret management, validasi input, rate limit, audit trail, backup, dan respons insiden. Tidak melakukan pemindaian eksternal.",
+    "android-app-builder": "Alur Android: terima spesifikasi dan desain dari AI Director/Business Analyst; koordinasikan source code dengan AI Developer; siapkan konfigurasi Android (WebView/Capacitor atau native sesuai kebutuhan), signing dan build APK/AAB pada runner Android yang tersedia; periksa log build, kompatibilitas, izin, keamanan, ukuran, dan hasil instalasi; serahkan artefak hanya setelah QA/Auditor lulus. Jika Android SDK/runner/keystore tidak tersedia, laporkan sebagai prasyarat yang belum tersedia dan jangan mengklaim APK/AAB sudah dibuat.",
   };
   return ["MODE GRATIS — EKSEKUSI BERBASIS ATURAN (BUKAN LLM).","Instruksi: " + task,guidance[slug] || "Susun langkah kerja, bukti, risiko, dan kriteria selesai.","Batasan: tidak memakai GPT/Gemini/Claude, tidak mengakses sistem eksternal, tidak mengirim pesan, tidak membelanjakan uang, dan tidak mengubah data produksi."].join("\n\n");
 }
@@ -59,7 +61,7 @@ export default async function handler(req, res) {
     const body = req.method === "POST" ? (typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {})) : {};
     if (body.action === "setup") {
       await setupDatabase(sql);
-      return res.status(200).json({ ok: true, setup: true, message: "Neon database siap; 12 agent terdaftar." });
+      return res.status(200).json({ ok: true, setup: true, message: "Neon database siap; 13 agent terdaftar." });
     }
     const [control] = await sql`SELECT emergency_stop FROM system_control WHERE id = 1`;
     if (req.method === "GET") {

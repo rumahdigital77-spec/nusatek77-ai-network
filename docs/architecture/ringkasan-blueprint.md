@@ -2,8 +2,28 @@
 
 Alur: Owner -> Owner Control Center -> AI Director/Orchestrator -> Agent Layer -> Model + Data Layer.
 
-## 12 peran agen
-Director, Executive Analyst, Researcher, Business Analyst, Finance, Developer, Marketing, Sales, Operations, Data Manager, Auditor, Security.
+## 13 peran agen
+Director, Executive Analyst, Researcher, Business Analyst, Finance, Developer, Marketing, Sales, Operations, Data Manager, Auditor, Security, Android App Builder.
+
+### Tanggung jawab AI Android App Builder
+1. Membuat desain dan tampilan aplikasi.
+2. Mengubah website menjadi aplikasi Android.
+3. Membuat aplikasi Android dari kebutuhan Owner/pengguna.
+4. Berkoordinasi dengan AI Developer untuk menulis dan memperbaiki source code.
+5. Menyiapkan dan menjalankan build APK serta mendeteksi error pada runner Android yang tersedia.
+6. Menguji hasil build awal dan menyerahkan pengujian fungsional/regresi kepada AI Auditor/QA.
+7. Menghasilkan APK untuk diunduh dan dipasang setelah artefak benar-benar tersedia.
+8. Menyiapkan AAB untuk publikasi Google Play.
+
+### Alur pembuatan APK/AAB
+1. Owner memberikan perintah pembuatan aplikasi.
+2. AI Director bersama Business Analyst menyusun spesifikasi, acceptance criteria, dan desain.
+3. AI Developer membuat dan memperbaiki source code.
+4. AI Android App Builder menyiapkan proyek Android dan menjalankan build APK/AAB.
+5. AI Auditor/QA menguji fungsi, kompatibilitas, keamanan dasar, dan melaporkan error.
+6. Owner menerima APK untuk diunduh setelah build dan QA berhasil. AAB disiapkan untuk proses publikasi Google Play.
+
+**Batas implementasi:** kemampuan build nyata memerlukan Android SDK/Gradle, runner build, konfigurasi signing/keystore, dan perangkat/emulator uji. Agen tidak boleh menyatakan APK/AAB selesai jika prasyarat atau artefak belum tersedia.
 Peran bersifat logis; tiap peran dapat diarahkan ke model yang sesuai.
 
 ## Level kewenangan

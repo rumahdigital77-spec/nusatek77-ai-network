@@ -21,7 +21,7 @@ a{color:var(--teal)}.notice{border-left:4px solid var(--amber);padding:9px 12px;
 </style>
 </head>
 <body><main>
-<div class="top"><div><h1>NUSATEK 77 · Free Agent Mode</h1><div class="muted">Otorisasi Owner dan status 12 agen</div></div><a href="/">Kembali ke Owner Control Center</a></div>
+<div class="top"><div><h1>NUSATEK 77 · Free Agent Mode</h1><div class="muted">Otorisasi Owner dan status 13 agen</div></div><a href="/">Kembali ke Owner Control Center</a></div>
 <div class="notice"><b>Catatan penting:</b> Panel ini menyiapkan registry Neon dan antrean Free Agent Mode berbasis aturan. Untuk mengakses seluruh kontrol Owner, login satu kali. Sesi aman berlaku 30 hari pada browser/perangkat ini. AI Director memakai Groq Free Tier setelah Owner memasang GROQ_API_KEY di Vercel Preview. Tetap pada Free Tier; jangan upgrade atau menambahkan metode pembayaran. Jika kuota habis, tugas berhenti tanpa fallback berbayar.</div>
 <div class="card">
 <h2>Login Owner</h2>
@@ -29,7 +29,7 @@ a{color:var(--teal)}.notice{border-left:4px solid var(--amber);padding:9px 12px;
 <div class="row"><button class="primary" id="connect">Login & hubungkan</button><button id="clear">Logout</button><span id="state" class="status">Belum login</span></div><div id="message" role="status"></div><p class="muted">Token hanya dikirim saat login melalui HTTPS. Browser menerima cookie HttpOnly; token tidak disimpan di localStorage atau sessionStorage.</p>
 </div>
 <div class="grid">
-<section class="card"><h2>12 agen terdaftar</h2><div id="agents" class="agentgrid"><div class="muted">Hubungkan untuk memuat registry dari Neon.</div></div></section>
+<section class="card"><h2>13 agen terdaftar</h2><div id="agents" class="agentgrid"><div class="muted">Hubungkan untuk memuat registry dari Neon.</div></div></section>
 <section class="card"><h2>Kontrol sistem</h2><p class="muted">Emergency Stop berlaku untuk API Free Agent Mode ini. Bukan kill switch untuk layanan lain.</p><div class="row"><button class="danger" id="stop">Emergency Stop</button><button class="primary" id="resume">Lanjutkan</button><span id="stopstate" class="status">Status belum diketahui</span></div><p class="muted">Jika database/API gagal, jangan anggap agen sedang bekerja.</p></section>
 </div>
 <section class="card"><h2>Buat tugas baru</h2>

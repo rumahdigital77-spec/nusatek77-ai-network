@@ -15,7 +15,8 @@ const AGENTS = [
   ["operations","AI Operations","Operasional dan SOP"],
   ["data-manager","AI Data Manager","Kualitas dan integritas data"],
   ["auditor","AI Auditor","Audit bukti dan konsistensi"],
-  ["security","AI Security","Keamanan dan akses"]
+  ["security","AI Security","Keamanan dan akses"],
+  ["android-app-builder","AI Android App Builder","Desain UI Android, konversi website, implementasi/build APK dan AAB, pemeriksaan hasil build"]
 ];
 const AGENT_MAP = new Map(AGENTS.map(a => [a[0], a]));
 
@@ -109,7 +110,7 @@ function parsePlan(raw) {
     const slug=String(item?.agentSlug||""), instruction=String(item?.instruction||"").trim();
     if (!AGENT_MAP.has(slug) || seen.has(slug) || !instruction) continue;
     seen.add(slug); tasks.push({agentSlug:slug,instruction:instruction.slice(0,1800)});
-    if (tasks.length===12) break;
+    if (tasks.length===13) break;
   }
   if (!tasks.length) throw new Error("AI Director tidak menghasilkan penugasan agen yang valid.");
   return tasks;
