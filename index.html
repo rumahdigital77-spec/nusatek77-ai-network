@@ -400,7 +400,8 @@ function draw(){$("title").textContent=V[cur][0];$("subt").textContent=V[cur][1]
 function show(k){cur=k;draw();location.hash=k;window.scrollTo(0,0)}
 document.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act;
 if(a==="go")return show(b.dataset.v);
-if(a==="agent-health")return refreshAgentHealth();\nif(a==="workspace-status"){fetch("/api/code-workspace",{credentials:"same-origin",cache:"no-store"}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"Gagal");return d})}).then(function(d){$("workspaceStatus").textContent="GitHub: "+(d.connections.github?"siap":"token belum ada")+" · Vercel: "+(d.connections.vercel?"siap":"token/project belum lengkap")+" · Repo: "+d.connections.repository;}).catch(function(e){$("workspaceStatus").textContent="Gagal memeriksa koneksi: "+e.message});return;}
+if(a==="agent-health")return refreshAgentHealth();
+if(a==="workspace-status"){fetch("/api/code-workspace",{credentials:"same-origin",cache:"no-store"}).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||"Gagal");return d})}).then(function(d){$("workspaceStatus").textContent="GitHub: "+(d.connections.github?"siap":"token belum ada")+" · Vercel: "+(d.connections.vercel?"siap":"token/project belum lengkap")+" · Repo: "+d.connections.repository;}).catch(function(e){$("workspaceStatus").textContent="Gagal memeriksa koneksi: "+e.message});return;}
 if(a==="refresh-skill-reports")return refreshSkillReports();
 if(a==="approve-apply-skills")return approveApplySkills();
 if(a==="chip"){cmd=b.dataset.t+". Sertakan ringkasan, risiko, dan rekomendasi.";sent=false;return draw()}
