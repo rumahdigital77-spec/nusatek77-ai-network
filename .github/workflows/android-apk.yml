@@ -43,7 +43,7 @@ jobs:
           test -f android/app/build.gradle
 
       - name: Build debug APK
-        if: inputs.build_type == 'debug'
+        if: github.event_name == 'pull_request' || inputs.build_type == 'debug'
         working-directory: android
         run: gradle --no-daemon assembleDebug
 
