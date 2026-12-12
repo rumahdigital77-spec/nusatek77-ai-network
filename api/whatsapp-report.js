@@ -10,6 +10,8 @@ function numberHint() {
 }
 async function buildReport(sql) {
   const [agents] = await sql`SELECT COUNT(*)::int AS total, COUNT(*) FILTER(WHERE enabled)::int AS enabled FROM agent_registry`;
+  const agentActivity = await sql`SELECT a.name, s.status, s.updated_at FROM agent_registry a LEFT JOIN LATERAL (SELECT status, updated_at FROM director_run_steps WHERE agent_slug=a.slug ORDER BY updated_at DESC, id DESC LIMIT 1) s ON true ORDER BY a.ordinal`;
+  const recentRuns = await sql`SELECT id,status,report,error,updated_at FROM director_runs WHERE updated_at >= now()-interval '24 hours' ORDER BY updated_at DESC LIMIT 5`;
   const runs = await sql`SELECT status, COUNT(*)::int AS total FROM director_runs WHERE created_at >= now()-interval '24 hours' GROUP BY status`;
   const steps = await sql`SELECT status, COUNT(*)::int AS total FROM director_run_steps WHERE created_at >= now()-interval '24 hours' GROUP BY status`;
   const tasks = await sql`SELECT status, COUNT(*)::int AS total FROM agent_tasks WHERE created_at >= now()-interval '24 hours' GROUP BY status`;
@@ -24,7 +26,15 @@ async function buildReport(sql) {
     "LANGKAH AGEN: " + count(steps, "completed") + " selesai · " + count(steps, "failed") + " gagal · " + count(steps, "queued") + " antre",
     "TUGAS MANUAL: " + count(tasks, "completed") + " selesai · " + count(tasks, "queued") + " antre",
     "SKILL: " + (skills?.total || 0) + " artefak · " + (skills?.tested || 0) + " lulus uji operasional · " + (skills?.approved || 0) + " disetujui · " + (skills?.applied || 0) + " diterapkan",
-    "AKTIVITAS TERAKHIR:"
+    "STATUS SELURUH AGEN:"
+  ];
+  for (const agent of agentActivity) {
+    const when = agent.updated_at ? new Date(agent.updated_at).toLocaleString("id-ID", { timeZone: "Asia/Makassar", hour: "2-digit", minute: "2-digit" }) : "belum ada aktivitas";
+    lines.push("• " + agent.name + ": " + (agent.status || "belum diuji") + " · " + when);
+  }
+  lines.push("RINGKASAN HASIL AI DIRECTOR:");
+  for (const run of recentRuns) lines.push("• Run #" + run.id + " · " + run.status + " — " + String(run.report || run.error || "Belum ada laporan akhir").slice(0, 220));
+  lines.push("AKTIVITAS TERAKHIR:")
   ];
   for (const item of audit.slice(0, 30)) {
     const when = new Date(item.created_at).toLocaleTimeString("id-ID", { timeZone: "Asia/Makassar", hour: "2-digit", minute: "2-digit" });
