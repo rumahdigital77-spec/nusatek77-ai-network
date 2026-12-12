@@ -1,7 +1,7 @@
 import { authorized } from "../lib/owner-auth.js";
 const OWNER=process.env.GITHUB_OWNER||"rumahdigital77-spec";
 const REPO=process.env.GITHUB_REPO||"nusatek77-ai-network";
-const PROJECT=process.env.VERCEL_PROJECT_ID, TEAM=process.env.VERCEL_TEAM_ID;
+const PROJECT=process.env.VERCEL_PROJECT_ID||"prj_yqOIlKXhkdGW8azKTZoCVc43QDjd";\nconst TEAM=process.env.VERCEL_TEAM_ID||"team_CUpIKgs4OnUgSYsdKXEFfvOt";
 const send=(res,status,data)=>res.status(status).json(data);
 async function gh(path,options={}){const r=await fetch("https://api.github.com"+path,{...options,headers:{"Authorization":"Bearer "+process.env.GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error("GitHub API "+r.status+": "+String(d.message||"request failed").slice(0,160));return d;}
 export default async function handler(req,res){
