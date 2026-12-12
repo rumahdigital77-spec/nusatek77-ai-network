@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { authorized } from "../lib/owner-auth.js";
+import { notifyWhatsApp } from "../lib/whatsapp.js";
 
 const AGENTS = [
   ["ai-director","AI Director","Koordinasi instruksi Owner dan pembagian tugas"],
@@ -73,6 +74,7 @@ export default async function handler(req, res) {
     if (body.action === "stop" || body.action === "resume") {
       await sql`UPDATE system_control SET emergency_stop = ${body.action === "stop"}, updated_at = now() WHERE id = 1`;
       await sql`INSERT INTO agent_audit_events(actor, action, detail) VALUES ('owner', ${"emergency-" + body.action}, 'Owner mengubah Emergency Stop')`;
+      await notifyWhatsApp("NUSATEK 77 · KONTROL SISTEM\nEmergency Stop "+(body.action==="stop"?"diaktifkan":"dinonaktifkan")+" oleh Owner.");
       return res.status(200).json({ ok: true, emergencyStop: body.action === "stop" });
     }
     if (body.action === "enqueue") {
@@ -90,6 +92,7 @@ export default async function handler(req, res) {
         return res.status(409).json({ error: "Agent is not enabled in the registry" });
       }
       await sql`INSERT INTO agent_audit_events(actor, action, detail) VALUES ('owner', 'task-enqueued', ${"Tugas dibuat untuk " + agent[1]})`;
+      await notifyWhatsApp("NUSATEK 77 · TUGAS BARU\nTugas #"+task.id+" masuk ke "+agent[1]+".");
       return res.status(201).json({ task });
     }
     if (body.action === "run") {
@@ -104,6 +107,7 @@ export default async function handler(req, res) {
         return res.status(409).json({ error: "Task was already processed; refresh the task list" });
       }
       await sql`INSERT INTO agent_audit_events(actor, action, detail) VALUES (${task.agent_slug}, 'task-completed-rule-mode', ${"Tugas " + task.id + " diselesaikan dengan template aturan"})`;
+      await notifyWhatsApp("NUSATEK 77 · TUGAS SELESAI\nTugas #"+task.id+" diselesaikan oleh "+task.agent_slug+".");
       return res.status(200).json({ task: updated });
     }
     return res.status(400).json({ error: "Action must be enqueue, run, stop, or resume" });
