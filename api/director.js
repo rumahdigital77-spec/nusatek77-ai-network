@@ -134,18 +134,45 @@ async function modelCall(system, prompt, maxTokens = 700) {
   e.statusCode = failures.some(x => /HTTP 429/.test(x)) ? 429 : 503;
   throw e;
 }
+function extractJsonObject(raw) {
+  const text = String(raw || "").replace(/\x60{3}(?:json)?/gi, "").trim();
+  const start = text.indexOf("{");
+  if (start < 0) throw new Error("Respons AI tidak berisi objek JSON.");
+  let depth = 0, inString = false, escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  throw new Error("Objek JSON dari AI tidak lengkap atau kurung kurawal tidak seimbang.");
+}
 function parsePlan(raw) {
-  const clean = raw.replace(/\x60{3}(?:json)?/gi, "").trim();
-  const start=clean.indexOf("{"), end=clean.lastIndexOf("}");
-  if (start<0 || end<=start) throw new Error("AI Director tidak mengembalikan rencana JSON yang valid.");
-  const parsed=JSON.parse(clean.slice(start,end+1));
-  if (!Array.isArray(parsed.tasks)) throw new Error("Rencana tidak memiliki daftar tugas.");
-  const seen=new Set(), tasks=[];
+  let parsed;
+  try {
+    parsed = JSON.parse(extractJsonObject(raw));
+  } catch (error) {
+    const detail = String(error?.message || "JSON tidak valid");
+    throw new Error("Format rencana AI tidak valid: " + detail.slice(0, 220));
+  }
+  if (!parsed || !Array.isArray(parsed.tasks)) throw new Error("Rencana tidak memiliki daftar tasks berbentuk array.");
+  const seen = new Set(), tasks = [];
   for (const item of parsed.tasks) {
-    const slug=String(item?.agentSlug||""), instruction=String(item?.instruction||"").trim();
+    const slug = String(item?.agentSlug || "").trim();
+    const instruction = String(item?.instruction || "").trim();
     if (!AGENT_MAP.has(slug) || seen.has(slug) || !instruction) continue;
-    seen.add(slug); tasks.push({agentSlug:slug,instruction:instruction.slice(0,1800)});
-    if (tasks.length===13) break;
+    seen.add(slug);
+    tasks.push({ agentSlug: slug, instruction: instruction.slice(0, 1800) });
+    if (tasks.length === 13) break;
   }
   if (!tasks.length) throw new Error("AI Director tidak menghasilkan penugasan agen yang valid.");
   return tasks;
@@ -214,7 +241,20 @@ async function createRun(sql,instruction,documentIds=[]) {
       "Instruksi Owner:\n"+instruction+"\n\nDokumen yang dilampirkan:\n"+(sourceContext||"Tidak ada dokumen terlampir.")+"\n\nDaftar agen:\n"+JSON.stringify(roles)+"\n\nBuat 3–5 penugasan saling melengkapi (boleh kurang untuk tugas sederhana). Setiap tugas spesifik dan menyebutkan data yang dibutuhkan jika sumber internal tidak tersedia. Jika dokumen tersedia, prioritaskan analisis berbasis dokumen dan cantumkan nama dokumen. Format: {\"tasks\":[{\"agentSlug\":\"slug-resmi\",\"instruction\":\"instruksi agen\"}]}. Gunakan slug persis dari daftar.",
       700
     );
-    const tasks=parsePlan(raw);
+    let tasks;
+    try {
+      tasks = parsePlan(raw);
+    } catch (parseError) {
+      console.warn("[NUSATEK AI] Rencana JSON tidak valid; meminta perbaikan format satu kali:", String(parseError?.message || "").slice(0, 180));
+      const repair = await modelCall(
+        "Anda adalah formatter JSON. Perbaiki JSON yang rusak menjadi JSON valid. Pertahankan maksud, tugas, slug resmi, dan isi instruksi. Jangan menambah fakta atau tugas baru. Balas hanya satu objek JSON tanpa markdown.",
+        "Daftar slug agen resmi: " + AGENTS.map(a => a[0]).join(", ") +
+        "\n\nJSON yang perlu diperbaiki:\n" + String(raw).slice(0, 9000) +
+        "\n\nKembalikan format persis {\\"tasks\\":[{\\"agentSlug\\":\\"slug-resmi\\",\\"instruction\\":\\"instruksi\\\"}]}. Pastikan semua string di-escape dengan benar dan JSON dapat diparse.",
+        900
+      );
+      tasks = parsePlan(repair);
+    }
     for (const t of tasks) await sql`INSERT INTO director_run_steps(run_id,agent_slug,instruction,status)
       VALUES (${String(run.id)},${t.agentSlug},${t.instruction},'queued')`;
     await sql`UPDATE director_runs SET status='running',plan=${JSON.stringify({tasks,planner:"AI Director"})}::jsonb,source_context=${sourceContext},source_document_ids=${JSON.stringify(attached.map(d=>String(d.id)))}::jsonb,updated_at=now() WHERE id=${String(run.id)}`;
