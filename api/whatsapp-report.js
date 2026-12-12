@@ -34,8 +34,7 @@ async function buildReport(sql) {
   }
   lines.push("RINGKASAN HASIL AI DIRECTOR:");
   for (const run of recentRuns) lines.push("• Run #" + run.id + " · " + run.status + " — " + String(run.report || run.error || "Belum ada laporan akhir").slice(0, 220));
-  lines.push("AKTIVITAS TERAKHIR:")
-  ];
+  lines.push("AKTIVITAS TERAKHIR:");
   for (const item of audit.slice(0, 30)) {
     const when = new Date(item.created_at).toLocaleTimeString("id-ID", { timeZone: "Asia/Makassar", hour: "2-digit", minute: "2-digit" });
     lines.push("• " + when + " · " + item.actor + " · " + item.action + " — " + String(item.detail || "").slice(0, 100));
