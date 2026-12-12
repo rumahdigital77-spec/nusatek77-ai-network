@@ -80,15 +80,19 @@ async function ensureConversationSchema(sql) {
     created_at timestamptz NOT NULL DEFAULT now()
   )`;
   await sql`CREATE INDEX IF NOT EXISTS whatsapp_messages_number_created_idx ON whatsapp_messages(wa_number, created_at DESC)`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS whatsapp_messages_provider_inbound_uidx ON whatsapp_messages(message_id) WHERE direction='inbound' AND message_id IS NOT NULL`;
 }
 async function logMessage(sql, number, direction, message, messageId = null) {
   await sql`INSERT INTO whatsapp_conversations(wa_number,last_message_at) VALUES (${number},now())
     ON CONFLICT (wa_number) DO UPDATE SET last_message_at=now()`;
-  await sql`INSERT INTO whatsapp_messages(wa_number,direction,message,message_id)
-    VALUES (${number},${direction},${String(message || "").slice(0,4000)},${messageId})`;
+  const inserted = await sql`INSERT INTO whatsapp_messages(wa_number,direction,message,message_id)
+    VALUES (${number},${direction},${String(message || "").slice(0,4000)},${messageId})
+    ON CONFLICT DO NOTHING RETURNING id`;
+  if (direction === "inbound" && !inserted.length) return false;
   await sql`DELETE FROM whatsapp_messages WHERE wa_number=${number} AND id NOT IN (
     SELECT id FROM whatsapp_messages WHERE wa_number=${number} ORDER BY created_at DESC,id DESC LIMIT 100
   )`;
+  return true;
 }
 async function statusText(sql) {
   const agents = await sql`SELECT a.name, s.status FROM agent_registry a
@@ -178,7 +182,8 @@ export default async function handler(req, res) {
         if (!sender || sender !== phone(process.env.WHATSAPP_OWNER_NUMBER)) continue;
         if (message.type !== "text" || !message.text?.body) continue;
         const incoming = String(message.text.body).trim().slice(0,4000);
-        await logMessage(sql, sender, "inbound", incoming, message.id || null);
+        const isNew = await logMessage(sql, sender, "inbound", incoming, message.id || null);
+        if (!isNew) continue;
         let reply;
         try { reply = await handleOwnerMessage(sql, incoming); }
         catch (error) { reply = "Perintah gagal diproses: " + String(error?.message || "kesalahan sistem").slice(0,500); }
