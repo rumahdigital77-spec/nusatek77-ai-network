@@ -1,4 +1,4 @@
-import { authorized } from "../lib/owner-auth.js";
+import { authorized, sameOrigin } from "../lib/owner-auth.js";
 const OWNER=process.env.GITHUB_OWNER||"rumahdigital77-spec";
 const REPO=process.env.GITHUB_REPO||"nusatek77-ai-network";
 const PROJECT=process.env.VERCEL_PROJECT_ID||"prj_yqOIlKXhkdGW8azKTZoCVc43QDjd";
@@ -8,7 +8,7 @@ async function gh(path,options={}){const r=await fetch("https://api.github.com"+
 export default async function handler(req,res){
  res.setHeader("Cache-Control","no-store");res.setHeader("X-Content-Type-Options","nosniff");
  if(!["GET","POST"].includes(req.method))return send(res,405,{error:"Method not allowed"});
- if(!authorized(req))return send(res,401,{error:"Owner authorization required"});
+ if(!authorized(req))return send(res,401,{error:"Owner authorization required"});\n if(req.method==="POST"&&!sameOrigin(req))return send(res,403,{error:"Permintaan harus berasal dari situs NUSATEK."});
  const configured={github:!!process.env.GITHUB_TOKEN,vercel:!!(process.env.VERCEL_TOKEN&&PROJECT&&TEAM),repository:OWNER+"/"+REPO,mode:"preview-only"};
  if(req.method==="GET")return send(res,200,{ok:true,connections:configured,capabilities:{createPullRequest:configured.github,previewDeployment:configured.vercel}});
  try{const b=typeof req.body==="string"?JSON.parse(req.body||"{}"):(req.body||{});
