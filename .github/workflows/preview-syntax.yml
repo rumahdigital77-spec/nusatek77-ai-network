@@ -18,6 +18,7 @@ jobs:
         run: |
           node --check api/director.js
           node --check api/free-agents.js
+          node --check api/code-workspace.js
       - name: Check inline dashboard JavaScript
         run: |
           node <<'NODE'
