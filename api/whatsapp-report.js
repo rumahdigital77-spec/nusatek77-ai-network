@@ -13,7 +13,7 @@ async function buildReport(sql) {
   const runs = await sql`SELECT status, COUNT(*)::int AS total FROM director_runs WHERE created_at >= now()-interval '24 hours' GROUP BY status`;
   const steps = await sql`SELECT status, COUNT(*)::int AS total FROM director_run_steps WHERE created_at >= now()-interval '24 hours' GROUP BY status`;
   const tasks = await sql`SELECT status, COUNT(*)::int AS total FROM agent_tasks WHERE created_at >= now()-interval '24 hours' GROUP BY status`;
-  const audit = await sql`SELECT actor, action, detail, created_at FROM agent_audit_events WHERE created_at >= now()-interval '24 hours' ORDER BY created_at DESC LIMIT 12`;
+  const audit = await sql`SELECT actor, action, detail, created_at FROM agent_audit_events WHERE created_at >= now()-interval '24 hours' ORDER BY created_at DESC LIMIT 30`;
   const skills = await sql`SELECT COUNT(*)::int AS total, COUNT(*) FILTER(WHERE test_status='passed')::int AS tested, COUNT(*) FILTER(WHERE approval_status LIKE 'approved%')::int AS approved, COUNT(*) FILTER(WHERE application_status LIKE 'applied%')::int AS applied FROM agent_skill_reports WHERE report_date=(SELECT MAX(report_date) FROM agent_skill_reports)`;
   const count = (rows, key) => (rows.find(x => x.status === key)?.total || 0);
   const lines = [
@@ -32,7 +32,7 @@ async function buildReport(sql) {
   }
   if (!audit.length) lines.push("• Belum ada aktivitas audit dalam 24 jam terakhir.");
   lines.push("Catatan: ringkasan berdasarkan catatan yang benar-benar tersimpan di Neon.");
-  return lines.join("\n").slice(0, 1024);
+  return lines.join("\\n");
 }
 
 export default async function handler(req, res) {
