@@ -1,6 +1,7 @@
 
 import { neon } from "@neondatabase/serverless";
 import { authorized } from "../lib/owner-auth.js";
+import { notifyWhatsApp } from "../lib/whatsapp.js";
 
 const MODEL = "Free AI Failover (Groq → Gemini → OpenRouter)";
 const AGENTS = [
@@ -188,8 +189,10 @@ async function createRun(sql,instruction,documentIds=[]) {
       VALUES (${String(run.id)},'ai-director','ai-director',${"Rencana delegasi dibuat untuk "+tasks.length+" agen."})`;
     await sql`INSERT INTO agent_audit_events(actor,action,detail)
       VALUES ('ai-director','director-run-created',${"AI Director membuat run #"+run.id+" dan membagi tugas ke "+tasks.length+" agen."})`;
+    await notifyWhatsApp("NUSATEK 77 · AI Director\nRun #"+run.id+" dibuat. Delegasi ke "+tasks.length+" agen. Instruksi: "+instruction.slice(0,180));
   } catch (e) {
     await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Gagal membuat rencana").slice(0,500)},updated_at=now() WHERE id=${String(run.id)}`;
+    await notifyWhatsApp("NUSATEK 77 · AI Director\nRun #"+run.id+" gagal dibuat: "+String(e?.message||"Error").slice(0,180));
     throw e;
   }
   return loadRun(sql,run.id);
@@ -245,6 +248,7 @@ async function processRun(sql,id) {
       await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Agent failed").slice(0,500)},updated_at=now() WHERE id=${String(id)}`;
       await sql`INSERT INTO agent_audit_events(actor,action,detail)
         VALUES (${step.agent_slug},'director-agent-failed',${"Agen gagal pada run #"+id})`;
+      await notifyWhatsApp("NUSATEK 77 · PERINGATAN\nAgen "+step.agent_slug+" gagal pada AI Director run #"+id+".");
     }
     return loadRun(sql,id);
   }
@@ -276,8 +280,10 @@ async function processRun(sql,id) {
       VALUES (${String(id)},'ai-director','owner',${report})`;
     await sql`INSERT INTO agent_audit_events(actor,action,detail)
       VALUES ('ai-director','director-run-completed',${"AI Director menyelesaikan laporan run #"+id})`;
+    await notifyWhatsApp("NUSATEK 77 · LAPORAN SELESAI\nAI Director run #"+id+" selesai. Ringkasan: "+report.slice(0,600));
   } catch (e) {
     await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Synthesis failed").slice(0,500)},updated_at=now() WHERE id=${String(id)}`;
+    await notifyWhatsApp("NUSATEK 77 · PERINGATAN\nPenyusunan laporan AI Director run #"+id+" gagal: "+String(e?.message||"Error").slice(0,180));
   }
   return loadRun(sql,id);
 }
