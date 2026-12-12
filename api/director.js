@@ -178,8 +178,8 @@ function fallbackPlan(ownerInstruction) {
   ];
   return chosen.map(([agentSlug, , focus]) => ({
     agentSlug,
-    instruction: focus + "\\nInstruksi Owner: " + String(ownerInstruction || "").slice(0, 1200) +
-      "\\nKerjakan analisis sesuai peran. Nyatakan fakta, asumsi, dan keterbatasan; jangan mengarang data atau mengklaim tindakan yang belum dilakukan."
+    instruction: focus + "\nInstruksi Owner: " + String(ownerInstruction || "").slice(0, 1200) +
+      "\nKerjakan analisis sesuai peran. Nyatakan fakta, asumsi, dan keterbatasan; jangan mengarang data atau mengklaim tindakan yang belum dilakukan."
   }));
 }
 function parsePlan(raw) {
