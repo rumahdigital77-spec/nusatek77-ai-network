@@ -32,7 +32,7 @@ async function buildReport(sql) {
   }
   if (!audit.length) lines.push("• Belum ada aktivitas audit dalam 24 jam terakhir.");
   lines.push("Catatan: ringkasan berdasarkan catatan yang benar-benar tersimpan di Neon.");
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 export default async function handler(req, res) {
