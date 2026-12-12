@@ -29,23 +29,25 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
       - name: Validate Android project
         run: |
-          if [ ! -f android/gradlew ]; then
-            echo "::error::Folder android/gradlew belum tersedia. Android App Builder harus membuat proyek Android terlebih dahulu."
-            exit 1
-          fi
-          chmod +x android/gradlew
+          test -f android/settings.gradle
+          test -f android/app/build.gradle
 
       - name: Build debug APK
         if: inputs.build_type == 'debug'
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
+        run: gradle --no-daemon assembleDebug
 
       - name: Build release APK
         if: inputs.build_type == 'release'
         working-directory: android
-        run: ./gradlew --no-daemon assembleRelease
+        run: gradle --no-daemon assembleRelease
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
