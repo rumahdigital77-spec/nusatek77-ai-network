@@ -1,0 +1,56 @@
+name: Android APK Builder
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Build type"
+        required: true
+        type: choice
+        options:
+          - debug
+          - release
+        default: debug
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Validate Android project
+        run: |
+          if [ ! -f android/gradlew ]; then
+            echo "::error::Folder android/gradlew belum tersedia. Android App Builder harus membuat proyek Android terlebih dahulu."
+            exit 1
+          fi
+          chmod +x android/gradlew
+
+      - name: Build debug APK
+        if: inputs.build_type == 'debug'
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Build release APK
+        if: inputs.build_type == 'release'
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nusatek77-android-${{ inputs.build_type }}-apk
+          path: android/**/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14
