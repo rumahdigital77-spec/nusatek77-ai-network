@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { authorized, sameOrigin } from "../lib/owner-auth.js";
+import { notifyWhatsApp } from "../lib/whatsapp.js";
 
 const SEED_DATE = "2026-12-12";
 const SEED = [
@@ -110,6 +111,7 @@ export default async function handler(req, res) {
         RETURNING id,agent_slug,version`;
       await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details)
         VALUES ('owner','approve_apply_skill_pack',${toDateOnly(ready.report_date)},${changed.length},${JSON.stringify(changed)}::jsonb)`;
+      await notifyWhatsApp("NUSATEK 77 · SKILL TEAM\nOwner menyetujui dan menerapkan "+changed.length+" skill ke runtime agen.");
       return res.status(200).json({ success: true, approved: changed.length, reportDate: toDateOnly(ready.report_date),
         application: 'applied_to_agent_runtime', message: '13 skill disetujui dan diaktifkan untuk tugas AI Director berikutnya.' });
     }
