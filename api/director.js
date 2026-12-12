@@ -156,6 +156,32 @@ function extractJsonObject(raw) {
   }
   throw new Error("Objek JSON dari AI tidak lengkap atau kurung kurawal tidak seimbang.");
 }
+function fallbackPlan(ownerInstruction) {
+  const text = String(ownerInstruction || "").toLowerCase();
+  const rules = [
+    ["android-app-builder", /apk|aab|android|aplikasi android|webview|play store|mobile app/, "Bangun aplikasi Android dari kebutuhan Owner. Periksa repository dan website aktual; jangan mengklaim APK tersedia sebelum build release benar-benar berhasil."],
+    ["developer", /apk|aab|android|website|web|kode|coding|repository|github|vercel|bug|error|build|aplikasi/, "Periksa kode sumber dan integrasi teknis yang relevan. Identifikasi perubahan minimum, uji build, dan jangan mengubah Production tanpa persetujuan."],
+    ["researcher", /riset|penelitian|kompetitor|pasar|tren|referensi/, "Lakukan riset berdasarkan sumber yang tersedia; pisahkan fakta terverifikasi dari asumsi."],
+    ["business-analyst", /bisnis|usaha|kelayakan|strategi|model bisnis|risiko/, "Analisis kebutuhan bisnis, kelayakan, risiko, dan data yang masih diperlukan."],
+    ["finance", /keuangan|anggaran|biaya|rekening|transaksi|budget/, "Analisis biaya hanya dari data yang disediakan; jangan mengarang angka."],
+    ["marketing", /marketing|pemasaran|konten|promosi|iklan|sosial media/, "Susun analisis dan rekomendasi pemasaran berdasarkan informasi yang tersedia."],
+    ["sales", /sales|penjualan|prospek|pelanggan|crm/, "Analisis proses penjualan dan kebutuhan CRM berdasarkan data yang tersedia."],
+    ["operations", /operasional|sop|proses kerja|workflow/, "Analisis alur operasional dan SOP yang relevan."],
+    ["executive-analyst", /laporan|evaluasi|audit|analisis|rencana|prioritas/, "Susun ringkasan eksekutif, prioritas, risiko, dan keputusan yang dibutuhkan Owner."],
+    ["data-analyst", /data|database|neon|laporan data|dashboard/, "Periksa struktur dan data yang benar-benar disediakan; tandai data yang tidak terhubung."]
+  ];
+  const selected = rules.filter(([, pattern]) => pattern.test(text)).slice(0, 5);
+  const chosen = selected.length ? selected : [
+    rules.find(x => x[0] === "executive-analyst"),
+    rules.find(x => x[0] === "business-analyst"),
+    rules.find(x => x[0] === "developer")
+  ];
+  return chosen.map(([agentSlug, , focus]) => ({
+    agentSlug,
+    instruction: focus + "\\nInstruksi Owner: " + String(ownerInstruction || "").slice(0, 1200) +
+      "\\nKerjakan analisis sesuai peran. Nyatakan fakta, asumsi, dan keterbatasan; jangan mengarang data atau mengklaim tindakan yang belum dilakukan."
+  }));
+}
 function parsePlan(raw) {
   let parsed;
   try {
@@ -253,7 +279,15 @@ async function createRun(sql,instruction,documentIds=[]) {
         "\n\nKembalikan satu objek JSON dengan properti tasks berupa array. Setiap item wajib memiliki agentSlug dan instruction. Gunakan tanda kutip JSON normal, escape karakter di dalam string, dan jangan sertakan markdown.",
         900
       );
-      tasks = parsePlan(repair);
+      try {
+        tasks = parsePlan(repair);
+      } catch (repairError) {
+        console.warn("[NUSATEK AI] Format planner dan perbaikan JSON gagal; memakai delegasi deterministik:", String(repairError?.message || "").slice(0, 180));
+        tasks = fallbackPlan(instruction);
+      }
+    }
+    if (!Array.isArray(tasks) || tasks.length === 0) {
+      tasks = fallbackPlan(instruction);
     }
     for (const t of tasks) await sql`INSERT INTO director_run_steps(run_id,agent_slug,instruction,status)
       VALUES (${String(run.id)},${t.agentSlug},${t.instruction},'queued')`;
