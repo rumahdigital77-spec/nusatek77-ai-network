@@ -121,7 +121,7 @@ var PB=function(v,c){return '<div class="pb"><i style="width:'+v+'%;'+(c?'backgr
 var spark=function(a,c){var m=Math.max.apply(0,a),n=Math.min.apply(0,a),p=a.map(function(v,i){return (i*100/(a.length-1)).toFixed(1)+','+(26-(v-n)/((m-n)||1)*22).toFixed(1)}).join(' ');return '<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+p+'" fill="none" stroke="'+c+'" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>'};
 var donut=function(parts,mid,sub){var o=0,s='';parts.forEach(function(p){var l=p[1]/parts.reduce(function(a,b){return a+b[1]},0)*251.3;s+='<circle cx="50" cy="50" r="40" fill="none" stroke="'+p[2]+'" stroke-width="13" stroke-dasharray="'+l+' 251.3" stroke-dashoffset="'+(-o)+'" transform="rotate(-90 50 50)"/>';o+=l});return '<svg viewBox="0 0 100 100" width="130" height="130" role="img" aria-label="'+mid+'"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--line)" stroke-width="13"/>'+s+'<text x="50" y="49" text-anchor="middle" style="font-size:15px;font-weight:800;fill:var(--ink)">'+mid+'</text><text x="50" y="62" text-anchor="middle" style="font-size:7px;fill:var(--mute)">'+sub+'</text></svg>'};
 var MC={"Groq GPT-OSS 20B":"#4b7bec"};
-var stopped=false,ownerConnected=false,bud=10,sent=false,docQ="",audQ="",directorRun=null,directorBusy=false,directorHistory=[],agentHealth=null,agentHealthBusy=false,knowledgeDocuments=[],selectedDocumentIds=[],knowledgeBusy=false,knowledgeMessage="",skillReports=[],skillReportBusy=false,skillReportError="",skillReportPreview=false;
+var stopped=false,ownerConnected=false,bud=10,sent=false,docQ="",audQ="",directorRun=null,directorBusy=false,directorHistory=[],agentHealth=null,agentHealthBusy=false,knowledgeDocuments=[],selectedDocumentIds=[],knowledgeBusy=false,knowledgeMessage="",skillReports=[],skillReportBusy=false,skillReportError="",skillReportPreview=false,socialAccounts=[],socialBusy=false,socialError="",socialMessage="";
 var cmd="";
 var pendingCmd=sessionStorage.getItem("nusatek_pending_instruction");if(pendingCmd){cmd=pendingCmd;sessionStorage.removeItem("nusatek_pending_instruction");}
 var AG=[["AI Director","Director","Koordinator utama: menerima instruksi Owner, membagi tugas, menyatukan hasil, melaporkan perkembangan","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Executive Analyst","Exec","Laporan eksekutif, KPI, evaluasi kinerja, rekomendasi strategi","Groq GPT-OSS 20B","Belum ada tugas tercatat",0],["AI Researcher","Research","Riset pasar, kompetitor, peluang bisnis, tren teknologi","Groq GPT-OSS 20B","Belum ada tugas tercatat",0],["AI Business Analyst","Biz","Model bisnis, kelayakan usaha, pendapatan, risiko, pengembangan unit","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Finance","Finance","Keuangan, anggaran, arus kas, laporan, pemantauan biaya","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Developer","Dev","Bangun aplikasi, audit kode, perbaiki bug, uji, kelola pengembangan","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Marketing","Marketing","Strategi pemasaran, branding, konten, kampanye, analisis promosi","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Sales","Sales","Penjualan, prospek, CRM, strategi penawaran, evaluasi konversi","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Operations","Ops","Pengawasan operasional, SOP, produktivitas, jadwal, efisiensi","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Data Manager","Data","Struktur data, dokumentasi, knowledge base, memori, integritas","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Auditor","Auditor","Periksa aktivitas, laporan, kepatuhan SOP, konsistensi, penyimpangan","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],["AI Security","Security","Awasi akses, keamanan, aktivitas mencurigakan, perlindungan data","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0]];
@@ -162,7 +162,7 @@ know:["Knowledge Center","Upload dokumen dan gunakan sebagai sumber analisis AI"
 
 skillrep:["Skill Team Report","Pemantauan pembelajaran, artefak, pengujian, persetujuan, dan penerapan 12 agen.",function(){return renderSkillTeamReport()}],
 rep:["Reports & Analytics","Laporan operasional dan analisis",function(){return G("g2",[C("Capaian KPI per unit",'<p class="meta">Belum ada KPI aktual.</p>'),C("Laporan tersedia",'<p class="meta">Belum ada laporan tersimpan.</p>')])}],
-social:["Social Publishing","Posting hanya setelah akun terhubung dan data aktual tersedia",function(){return G("g21",[C("Kalender konten",'<p class="meta">Belum ada jadwal publikasi tersimpan.</p>'),C("Draf publikasi",'<p class="meta">Belum ada draf publikasi.</p>'),C("Performa",'<p class="meta">Belum ada data performa. Hubungkan akun terlebih dahulu.</p>')])}],
+social:["Social Publishing","Kelola banyak akun untuk setiap platform dari satu tempat",function(){return renderSocialPublishing()}],
 integ:["Integrasi Bisnis","Hubungan ke sistem unit bisnis (Tahap 5)",function(){return G("g2",[["Data unit bisnis","Sinkron data per unit sesuai izin"],["Dokumen dan laporan","Impor dan ekspor ke Knowledge Center"],["API dan sistem eksternal","Melalui executor terotorisasi"],["Otomasi disetujui","Hanya setelah Owner menyetujui"]].map(function(x){return C(x[0],'<p class="meta" style="margin:0 0 8px">'+x[1]+'</p>'+tg("Direncanakan Tahap 5","i"))}))+C("Prinsip",L([["Akses terkontrol","Agen tidak mendapat akses database tanpa batas"],["Terpisah","Repository dan project ini terpisah dari KMS dan KonsiKu; keduanya tidak diubah"]]))}],
 cost:["Finance & Cost","Status penggunaan model dan batas biaya",function(){return G("g2",[C("Pemakaian model",'<p class="meta">Belum ada catatan inferensi Groq dari aplikasi. Penggunaan baru dapat dimulai setelah Owner memasang GROQ_API_KEY pada environment Preview.</p><p class="meta">Aplikasi hanya menggunakan Groq Free Tier. Jika key tidak tersedia atau kuota habis, tugas berhenti dan hasil tidak dibuat. Tidak ada perpindahan otomatis ke layanan berbayar.</p>'),C("Kontrol biaya",L([["Provider","Groq API"],["Model","openai/gpt-oss-20b"],["Paket","Free Tier saja"],["Developer/PayGo","Tidak diaktifkan"],["Kredensial","GROQ_API_KEY di Vercel Preview, bukan di browser/GitHub"]]))])}],
 sec:["Security Center","MFA, sesi, izin, peringatan",function(){return G("g21",[C("Lapisan keamanan",SW([["Login Owner dengan MFA",0],["Registrasi publik ditutup",0],["API key server-side",0],["Akses agen dengan izin minimum",0],["Emergency Stop tersedia",0]])),C("Hasil pemeriksaan keamanan",'<p class="meta">Belum ada hasil audit keamanan aktual. Jalankan pemeriksaan untuk memperoleh status yang dapat diverifikasi.</p>')])}],
@@ -231,6 +231,59 @@ async function refreshSkillReports(){
   skillReports=d.reports||[];skillReportPreview=!!d.preview;
  }catch(e){skillReportError=e.message}
  finally{skillReportBusy=false;if(cur==="skillrep")draw()}
+}
+
+var SOCIAL_PLATFORMS=[
+ ["instagram","Instagram"],["facebook","Facebook Page"],["tiktok","TikTok"],
+ ["youtube","YouTube"],["linkedin","LinkedIn"],["x","X"]
+];
+function socialLabel(key){var p=SOCIAL_PLATFORMS.find(function(x){return x[0]===key});return p?p[1]:key}
+async function socialRequest(method,body){
+ var options={method:method,credentials:"same-origin",cache:"no-store"};
+ if(body){options.headers={"Content-Type":"application/json"};options.body=JSON.stringify(body)}
+ var r=await fetch("/api/social-accounts",options);
+ var d=await r.json().catch(function(){return {error:"Respons server tidak valid"}});
+ if(!r.ok)throw new Error(d.error||("HTTP "+r.status));
+ return d;
+}
+async function loadSocialAccounts(){
+ if(!ownerConnected)return;
+ socialBusy=true;socialError="";
+ try{var d=await socialRequest("GET");socialAccounts=d.accounts||[]}
+ catch(e){socialError=e.message}
+ finally{socialBusy=false;if(cur==="social")draw()}
+}
+async function addSocialAccount(){
+ if(!ownerConnected){location.href="/free-agent.html";return}
+ var platform=$("socialPlatform")&&$("socialPlatform").value;
+ var accountName=$("socialName")&&$("socialName").value.trim();
+ var accountHandle=$("socialHandle")&&$("socialHandle").value.trim();
+ if(!platform||!accountName||!accountHandle)return toast("Pilih platform dan isi nama akun serta username/ID.");
+ socialBusy=true;draw();
+ try{var d=await socialRequest("POST",{action:"add",platform:platform,accountName:accountName,accountHandle:accountHandle});
+ socialMessage=d.message||"Akun disimpan.";await loadSocialAccounts();toast("Akun berhasil ditambahkan.")}
+ catch(e){socialError=e.message;toast(e.message)}
+ finally{socialBusy=false;if(cur==="social")draw()}
+}
+async function deleteSocialAccount(id){
+ if(!confirm("Hapus akun ini dari daftar Social Publishing?"))return;
+ socialBusy=true;
+ try{await socialRequest("DELETE",{id:id});socialMessage="Akun dihapus dari daftar.";await loadSocialAccounts();toast("Akun dihapus.")}
+ catch(e){socialError=e.message;toast(e.message)}
+ finally{socialBusy=false;if(cur==="social")draw()}
+}
+function renderSocialPublishing(){
+ var form='<div class="grid g3" style="align-items:end"><label>Platform<select id="socialPlatform" style="display:block;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)">'+SOCIAL_PLATFORMS.map(function(p){return '<option value="'+p[0]+'">'+p[1]+'</option>'}).join("")+'</select></label><label>Nama akun<input id="socialName" maxlength="100" placeholder="Contoh: NUSATEK 77" style="display:block;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"></label><label>Username / ID akun<input id="socialHandle" maxlength="150" placeholder="Contoh: nusatek77" style="display:block;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)"></label></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><button class="btn pri" data-act="add-social-account" '+(socialBusy?'disabled':'')+'>Tambah akun</button><button class="btn" data-act="refresh-social-accounts" '+(socialBusy?'disabled':'')+'>Perbarui daftar</button></div>';
+ var grouped=SOCIAL_PLATFORMS.map(function(p){
+  var rows=socialAccounts.filter(function(a){return a.platform===p[0]});
+  var body=rows.length?rows.map(function(a){return '<div class="row"><div style="min-width:0"><strong>'+escHtml(a.account_name)+'</strong><small>@'+escHtml(a.account_handle)+' · ID #'+escHtml(a.id)+'</small><small>'+tg(a.connection_status==="connected"?"Terhubung":"Belum terhubung",a.connection_status==="connected"?"":"w")+'</small></div><button class="btn sm" data-act="delete-social-account" data-id="'+escHtml(a.id)+'">Hapus</button></div>'}).join(""):'<p class="meta">Belum ada akun yang ditambahkan.</p>';
+  return C(p[1],body);
+ }).join("");
+ var count=socialAccounts.length, connected=socialAccounts.filter(function(a){return a.connection_status==="connected"}).length;
+ var notice='<p class="meta">Pendaftaran akun disimpan ke Neon. Fitur OAuth resmi untuk menghubungkan akun dan menerbitkan posting belum diaktifkan; karena itu semua akun baru tetap berstatus Belum terhubung. Tidak ada token atau kata sandi yang diminta di halaman ini.</p>';
+ if(socialError)notice+='<p style="color:var(--bad)">Gagal memuat/menyimpan: '+escHtml(socialError)+'</p>';
+ if(socialMessage)notice+='<p class="meta">'+escHtml(socialMessage)+'</p>';
+ return G("g3",[C("Tambah beberapa akun",form),C("Ringkasan akun",'<div class="kpi"><small>Total akun terdaftar</small><b>'+count+'</b><small>Terhubung: '+connected+' · Menunggu koneksi: '+(count-connected)+'</small></div>'),C("Status integrasi",notice)])+G("g3",grouped)+G("g2",[C("Kalender konten",'<p class="meta">Belum ada jadwal publikasi. Kalender akan menggunakan akun yang sudah benar-benar terhubung.</p>'),C("Draf dan performa",'<p class="meta">Belum ada draf atau data performa aktual. Publikasi dan analitik tidak diaktifkan sebelum OAuth platform tersedia.</p>')]);
 }
 
 async function loadKnowledgeDocuments(){
@@ -389,6 +442,7 @@ async function bootstrapOwnerSession(){
   await syncEmergencyStop();
   await loadDirectorHistory();
   await loadKnowledgeDocuments();
+  await loadSocialAccounts();
   await refreshSkillReports();
  }catch(e){ownerConnected=false;location.href="/free-agent.html"}
 }
@@ -401,6 +455,9 @@ document.addEventListener("click",function(e){var b=e.target.closest("[data-act]
 if(a==="go")return show(b.dataset.v);
 if(a==="agent-health")return refreshAgentHealth();
 if(a==="refresh-skill-reports")return refreshSkillReports();
+if(a==="add-social-account")return addSocialAccount();
+if(a==="refresh-social-accounts")return loadSocialAccounts();
+if(a==="delete-social-account")return deleteSocialAccount(b.dataset.id);
 if(a==="approve-apply-skills")return approveApplySkills();
 if(a==="chip"){cmd=b.dataset.t+". Sertakan ringkasan, risiko, dan rekomendasi.";sent=false;return draw()}
 if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");return startDirectorRun(cmd,selectedDocumentIds)}
