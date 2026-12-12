@@ -11,12 +11,14 @@ Pusat kendali multi-agent NUSATEK 77. Owner adalah administrator dan pemegang pe
 - Perubahan ini berada di branch Preview; Production/main belum diubah.
 
 ## Model dan biaya
-- Model Preview: `openai/gpt-oss-20b` melalui Groq API.
-- Runtime memerlukan `GROQ_API_KEY` yang disimpan sebagai environment variable server-side di Vercel Preview.
-- Gunakan Groq Free Tier saja. Jangan upgrade ke Developer/PayGo dan jangan tambahkan metode pembayaran.
-- Batas kuota berlaku; jika key atau kuota tidak tersedia, run berhenti. Tidak ada fallback ke model berbayar.
-- Groq menyatakan inference tidak disimpan secara default; log sementara untuk reliabilitas/penyalahgunaan dapat disimpan hingga 30 hari. Owner dapat mengaktifkan Zero Data Retention pada Data Controls. Jangan kirim password, token, atau data pribadi sensitif.
-- Model yang sama dipakai oleh semua peran agen; bukan 12 model terpisah.
+- Router Preview mencoba provider gratis berurutan: Groq Free → Google Gemini Free → OpenRouter Free.
+- Default model Groq: `openai/gpt-oss-20b`; dapat diubah dengan `GROQ_MODEL`.
+- Default model Gemini: `gemini-3.5-flash-lite`; dapat diubah dengan `GEMINI_MODEL`. Model lama `gemini-2.5-flash` sudah tidak digunakan.
+- Default OpenRouter: `openrouter/free`; dapat diubah dengan `OPENROUTER_MODEL`. Alias gratis ini tetap bergantung pada model gratis yang sedang tersedia di OpenRouter.
+- API key yang diperlukan bersifat opsional per provider: `GROQ_API_KEY`, `GEMINI_API_KEY`, dan `OPENROUTER_API_KEY`. Simpan hanya sebagai environment variables server-side di Vercel Preview; jangan masukkan nilainya ke GitHub atau browser.
+- Router memvalidasi teks akhir, mencatat alasan respons kosong/terpotong, mencoba ulang satu kali untuk kegagalan sementara atau output kosong, lalu berpindah ke provider berikutnya.
+- Tidak ada fallback berbayar yang disengaja. Jangan aktifkan billing atau model berbayar; ketersediaan kuota gratis tetap mengikuti batas akun masing-masing provider.
+- Model yang sama dipakai bersama oleh seluruh agen; jumlah agen bukan jumlah langganan/model terpisah.
 
 ## Batasan data dan kewenangan
 - Database saat ini belum menghubungkan rekening bank, transaksi, akuntansi, CRM, file bisnis, atau sumber operasional. Laporan arus kas/kompetitor tidak boleh dianggap sebagai audit atau laporan aktual tanpa sumber data.

@@ -29,55 +29,83 @@ function messageText(message) {
   if (Array.isArray(message?.content)) return message.content.map(p => typeof p === "string" ? p : (p?.text || "")).join("\n");
   return "";
 }
-async function requestOpenAICompatible({ name, url, apiKey, model, system, prompt, maxTokens, extraHeaders = {} }) {
+function outputLimit(maxTokens, retry = false) {
+  const requested = Number(maxTokens) || 700;
+  return Math.max(256, Math.min(retry ? Math.max(requested + 500, 1400) : requested, 1800));
+}
+function providerError(name, response, data) {
+  const detail = data?.error?.message || data?.message || "provider tidak tersedia";
+  return new Error(name + " HTTP " + response.status + ": " + String(detail).slice(0, 220));
+}
+async function requestOpenAICompatible({ name, url, apiKey, model, system, prompt, maxTokens, extraHeaders = {}, retry = false }) {
   const response = await fetch(url, {
     method: "POST",
     headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", ...extraHeaders },
     body: JSON.stringify({
       model,
-      messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: retry ? prompt + "\n\nPENTING: berikan jawaban teks akhir secara langsung dan lengkap; jangan berhenti pada analisis internal atau tool call." : prompt }
+      ],
       temperature: 0.2,
-      max_tokens: Math.max(256, Math.min(Number(maxTokens) || 700, 1200)),
+      max_tokens: outputLimit(maxTokens, retry),
       stream: false
     }),
-    signal: AbortSignal.timeout(25000)
+    signal: AbortSignal.timeout(20000)
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(name + " HTTP " + response.status + ": " + String(data?.error?.message || data?.message || "provider tidak tersedia").slice(0, 180));
-  const answer = messageText(data?.choices?.[0]?.message).trim();
-  if (!answer) throw new Error(name + " tidak menghasilkan teks akhir.");
+  if (!response.ok) throw providerError(name, response, data);
+  const choice = data?.choices?.[0];
+  const answer = messageText(choice?.message).trim();
+  if (!answer) {
+    const finish = String(choice?.finish_reason || "unknown");
+    const usage = data?.usage?.completion_tokens;
+    throw new Error(name + " tidak menghasilkan teks akhir (finish_reason=" + finish +
+      (Number.isFinite(usage) ? ", completion_tokens=" + usage : "") + ").");
+  }
   return answer;
 }
-async function requestGemini({ apiKey, system, prompt, maxTokens }) {
-  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+async function requestGemini({ apiKey, system, prompt, maxTokens, retry = false }) {
+  const model = String(process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+  const response = await fetch(url, {
     method: "POST",
     headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: Math.max(256, Math.min(Number(maxTokens) || 700, 1200)) }
+      contents: [{ role: "user", parts: [{ text: retry ? prompt + "\n\nBerikan jawaban teks akhir secara langsung dan lengkap." : prompt }] }],
+      generationConfig: { maxOutputTokens: outputLimit(maxTokens, retry) }
     }),
-    signal: AbortSignal.timeout(25000)
+    signal: AbortSignal.timeout(20000)
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error("Gemini HTTP " + response.status + ": " + String(data?.error?.message || "provider tidak tersedia").slice(0, 180));
-  const answer = (data?.candidates?.[0]?.content?.parts || []).map(p => p?.text || "").join("\n").trim();
-  if (!answer) throw new Error("Gemini tidak menghasilkan teks akhir.");
+  if (!response.ok) throw providerError("Gemini", response, data);
+  const candidate = data?.candidates?.[0];
+  const answer = (candidate?.content?.parts || []).map(p => p?.text || "").join("\n").trim();
+  if (!answer) {
+    const reason = candidate?.finishReason || data?.promptFeedback?.blockReason || "unknown";
+    throw new Error("Gemini tidak menghasilkan teks akhir (finishReason=" + String(reason) + ").");
+  }
   return answer;
+}
+function retryableProviderError(error) {
+  const message = String(error?.message || "");
+  if (/HTTP 429|HTTP 400|HTTP 401|HTTP 403|HTTP 404|HTTP 422/.test(message)) return false;
+  return /tidak menghasilkan teks akhir|finish_reason=length|finishReason=(MAX_TOKENS|SAFETY)|HTTP 5\d\d|fetch failed|network|timeout|aborted/i.test(message);
 }
 async function modelCall(system, prompt, maxTokens = 700) {
   const providers = [];
   if (process.env.GROQ_API_KEY) providers.push({
     name: "Groq Free",
-    call: () => requestOpenAICompatible({ name: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", apiKey: process.env.GROQ_API_KEY, model: "openai/gpt-oss-20b", system, prompt, maxTokens })
+    call: retry => requestOpenAICompatible({ name: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", apiKey: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "openai/gpt-oss-20b", system, prompt, maxTokens, retry })
   });
   if (process.env.GEMINI_API_KEY) providers.push({
     name: "Google Gemini Free",
-    call: () => requestGemini({ apiKey: process.env.GEMINI_API_KEY, system, prompt, maxTokens })
+    call: retry => requestGemini({ apiKey: process.env.GEMINI_API_KEY, system, prompt, maxTokens, retry })
   });
   if (process.env.OPENROUTER_API_KEY) providers.push({
     name: "OpenRouter Free",
-    call: () => requestOpenAICompatible({ name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", apiKey: process.env.OPENROUTER_API_KEY, model: "openrouter/free", system, prompt, maxTokens, extraHeaders: { "HTTP-Referer": "https://nusatek77.vercel.app", "X-Title": "NUSATEK 77 AI Command Center" } })
+    call: retry => requestOpenAICompatible({ name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", apiKey: process.env.OPENROUTER_API_KEY, model: process.env.OPENROUTER_MODEL || "openrouter/free", system, prompt, maxTokens, retry, extraHeaders: { "HTTP-Referer": "https://nusatek77.vercel.app", "X-Title": "NUSATEK 77 AI Command Center" } })
   });
   if (!providers.length) {
     const e = new Error("Belum ada API key AI. Tambahkan minimal satu dari GROQ_API_KEY, GEMINI_API_KEY, atau OPENROUTER_API_KEY di Vercel Environment Variables.");
@@ -86,11 +114,18 @@ async function modelCall(system, prompt, maxTokens = 700) {
   const failures = [];
   for (const provider of providers) {
     try {
-      const answer = await provider.call();
+      let answer;
+      try {
+        answer = await provider.call(false);
+      } catch (firstError) {
+        if (!retryableProviderError(firstError)) throw firstError;
+        console.warn("[NUSATEK AI] Percobaan ulang:", provider.name, String(firstError?.message || "").slice(0, 180));
+        answer = await provider.call(true);
+      }
       console.info("[NUSATEK AI] Provider aktif:", provider.name);
       return answer;
     } catch (err) {
-      const detail = String(err?.message || "provider gagal").slice(0, 220);
+      const detail = String(err?.message || "provider gagal").slice(0, 240);
       failures.push(provider.name + ": " + detail);
       console.warn("[NUSATEK AI] Failover:", provider.name, detail);
     }
