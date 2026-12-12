@@ -14,7 +14,8 @@ const SEED = [
   ["data-manager","Data Manager","Data Governance, Minimisation & Quality","DATA-GOV-v1.0","Data register dengan owner, tujuan, klasifikasi, sumber, akses, retensi, lineage, dan aturan kualitas.","Register: dataset; owner; tujuan; dasar pemrosesan; field sensitif; sumber; klasifikasi; akses; retensi; lineage; completeness, validity, uniqueness, consistency, timeliness, accuracy.","https://www.edpb.europa.eu/system/files_en?file=2026-11%2Fedpb-guidelines-at-a-glance-gdpr-data-protection-design-default_en.pdf"],
   ["auditor","Auditor","Risk-Based Audit & Evidence Trail","AUDIT-RISK-v1.0","Audit workpaper berbasis risiko dengan tujuan kontrol, populasi/sampel, bukti, uji desain/operasi, temuan, severity, dan tindak lanjut.","Workpaper: risiko; tujuan kontrol; kontrol; pemilik; frekuensi; populasi; sampel; bukti; design test; operating test; temuan; severity; rekomendasi; owner; due date.","https://www.theiia.org/en/standards/"],
   ["security","Security","Risk Governance & Application Verification","SEC-CSF-ASVS-v1.0","Security review checklist NIST CSF 2.0 (Govern, Identify, Protect, Detect, Respond, Recover) dan OWASP ASVS.","Checklist: owner risiko; aset/ancaman; least privilege, MFA, isolasi tenant, validasi, secret management; logging/alert; incident response; backup/restore; verifikasi ASVS.","https://www.nist.gov/cyberframework"],
-  ["agent-coordinator","Agent Coordinator","Agent Evaluation, Trace & Routing","AGENT-EVAL-v1.0","Agent scorecard untuk task success, groundedness, policy compliance, tool trajectory, latency, biaya, retry, error, dan human review.","Scorecard: task_id; role; input; expected outcome; final result; tool trajectory; success; groundedness; policy compliance; latency; token/cost; retry; error; human review.","https://docs.cloud.google.com/gemini-enterprise-agent-platform/optimize/evaluation/agent-evaluation"]
+  ["agent-coordinator","Agent Coordinator","Agent Evaluation, Trace & Routing","AGENT-EVAL-v1.0","Agent scorecard untuk task success, groundedness, policy compliance, tool trajectory, latency, biaya, retry, error, dan human review.","Scorecard: task_id; role; input; expected outcome; final result; tool trajectory; success; groundedness; policy compliance; latency; token/cost; retry; error; human review.","https://docs.cloud.google.com/gemini-enterprise-agent-platform/optimize/evaluation/agent-evaluation"],
+  ["android-app-builder","Android App Builder","Android Project Delivery & APK Verification","APK-DELIVERY-v1.0","Panduan pengembangan aplikasi Android native: requirement, struktur proyek, UI, kompatibilitas SDK, build APK/AAB, pengujian, keamanan signing, artefak, dan rilis Preview.","Prosedur: tetapkan package id dan minSdk/targetSdk; susun requirement dan layar; implementasi Kotlin; jalankan Gradle build; uji instalasi dan alur utama; catat error dan perbaikan; simpan APK/AAB beserta checksum dan versi; release hanya setelah persetujuan Owner. Jangan pernah memasukkan signing key ke repository.","https://developer.android.com/build"]
 ];
 
 function toDateOnly(value) {
@@ -84,7 +85,7 @@ export default async function handler(req, res) {
     }));
     return res.status(200).json({
       reports, dates: [SEED_DATE],
-      counts: { total: 12, learned: 12, artifacts: 12, operationally_tested: 0, approved: 0, applied: 0 },
+      counts: { total: 13, learned: 13, artifacts: 13, operationally_tested: 0, approved: 0, applied: 0 },
       generatedAt: new Date().toISOString(), preview: true
     });
   }
@@ -102,7 +103,7 @@ export default async function handler(req, res) {
         WHERE report_date=(SELECT MAX(report_date) FROM agent_skill_reports)
           AND learning_status='completed' AND artifact_status='created'
         GROUP BY report_date`;
-      if (!ready || ready.total !== 12) return res.status(409).json({ error: "Paket skill terbaru belum lengkap. Diperlukan tepat 12 artefak." });
+      if (!ready || ready.total !== 13) return res.status(409).json({ error: "Paket skill terbaru belum lengkap. Diperlukan tepat 13 artefak." });
       const changed = await sql`UPDATE agent_skill_reports SET
           approval_status='approved_by_owner', application_status='applied_to_agent_runtime', updated_at=now()
         WHERE report_date=${toDateOnly(ready.report_date)} AND learning_status='completed' AND artifact_status='created'
@@ -110,7 +111,7 @@ export default async function handler(req, res) {
       await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details)
         VALUES ('owner','approve_apply_skill_pack',${toDateOnly(ready.report_date)},${changed.length},${JSON.stringify(changed)}::jsonb)`;
       return res.status(200).json({ success: true, approved: changed.length, reportDate: toDateOnly(ready.report_date),
-        application: 'applied_to_agent_runtime', message: '12 skill disetujui dan diaktifkan untuk tugas AI Director berikutnya.' });
+        application: 'applied_to_agent_runtime', message: '13 skill disetujui dan diaktifkan untuk tugas AI Director berikutnya.' });
     }
     if (req.method !== "GET") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "Method not allowed" }); }
     const reports = await sql`SELECT id,report_date,agent_slug,agent_name,skill_name,version,

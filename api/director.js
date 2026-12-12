@@ -15,7 +15,8 @@ const AGENTS = [
   ["operations","AI Operations","Operasional dan SOP"],
   ["data-manager","AI Data Manager","Kualitas dan integritas data"],
   ["auditor","AI Auditor","Audit bukti dan konsistensi"],
-  ["security","AI Security","Keamanan dan akses"]
+  ["security","AI Security","Keamanan dan akses"],
+  ["android-app-builder","Android App Builder","Pembuatan aplikasi Android, APK/AAB, pengujian dan perbaikan build"]
 ];
 const AGENT_MAP = new Map(AGENTS.map(a => [a[0], a]));
 
@@ -115,6 +116,7 @@ function parsePlan(raw) {
   return tasks;
 }
 async function ensureSchema(sql) {
+  await sql`INSERT INTO agent_registry(slug,name,description,ordinal,enabled) VALUES ('android-app-builder','Android App Builder','Pembuatan aplikasi Android, APK/AAB, pengujian dan perbaikan build',13,true) ON CONFLICT (slug) DO UPDATE SET name=EXCLUDED.name,description=EXCLUDED.description,enabled=true`;
   await sql`CREATE TABLE IF NOT EXISTS director_runs (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     instruction text NOT NULL CHECK (char_length(instruction) BETWEEN 1 AND 4000),

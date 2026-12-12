@@ -13,7 +13,8 @@ const AGENTS = [
   ["operations","AI Operations","Operasional dan SOP"],
   ["data-manager","AI Data Manager","Dokumentasi dan integritas data"],
   ["auditor","AI Auditor","Pemeriksaan hasil dan kepatuhan"],
-  ["security","AI Security","Pemeriksaan keamanan dan akses"]
+  ["security","AI Security","Pemeriksaan keamanan dan akses"],
+  ["android-app-builder","Android App Builder","Membuat source code Android, menjalankan build APK/AAB, menguji dan memperbaiki error"]
 ];
 
 
@@ -43,7 +44,8 @@ function agentOutput(slug, instruction) {
     "operations": "Kerangka operasional: proses saat ini, pemilik, input/output, SLA, kontrol kualitas, pengecualian, eskalasi, dan versi SOP.",
     "data-manager": "Rencana data: inventaris sumber, klasifikasi, pemilik, kualitas, retensi, akses minimum, backup, dan aturan perubahan. Tidak membaca data bisnis.",
     "auditor": "Checklist audit: otorisasi, kelengkapan bukti, konsistensi, pemisahan tugas, risiko, pengecualian, dan tindak lanjut. Kesimpulan final memerlukan bukti.",
-    "security": "Checklist keamanan: autentikasi, otorisasi server-side, secret management, validasi input, rate limit, audit trail, backup, dan respons insiden. Tidak melakukan pemindaian eksternal."
+    "security": "Checklist keamanan: autentikasi, otorisasi server-side, secret management, validasi input, rate limit, audit trail, backup, dan respons insiden. Tidak melakukan pemindaian eksternal.",
+    "android-app-builder": "Alur APK: tetapkan kebutuhan dan target Android, rancang UI, buat source code, jalankan Gradle build pada runner Android terisolasi, perbaiki error, uji, hasilkan APK/AAB. Catat versi SDK, hasil tes, checksum, dan lokasi artefak. Jangan klaim APK selesai sebelum file benar-benar tersedia."
   };
   return ["MODE GRATIS — EKSEKUSI BERBASIS ATURAN (BUKAN LLM).","Instruksi: " + task,guidance[slug] || "Susun langkah kerja, bukti, risiko, dan kriteria selesai.","Batasan: tidak memakai GPT/Gemini/Claude, tidak mengakses sistem eksternal, tidak mengirim pesan, tidak membelanjakan uang, dan tidak mengubah data produksi."].join("\n\n");
 }
