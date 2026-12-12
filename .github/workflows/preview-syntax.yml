@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/ai-director-execution
+      - preview/android-apk-builder
   pull_request:
     branches:
       - main
