@@ -55,10 +55,12 @@ export default async function handler(req, res) {
     if (!authorized(req)) return json(res, 401, { error: "Owner authorization required" });
     if (req.method === "POST" && !sameOrigin(req)) return json(res, 403, { error: "Permintaan harus berasal dari situs NUSATEK." });
   }
+  if (!cron && req.method === "POST" && process.env.VERCEL_ENV !== "production") return json(res, 409, { error: "Pengiriman otomatis hanya diaktifkan di Production. Gunakan Bagikan laporan gratis untuk Preview." });
   if (req.method !== "GET" && req.method !== "POST") { res.setHeader("Allow", "GET, POST"); return json(res, 405, { error: "Method not allowed" }); }
   if (!process.env.DATABASE_URL) return json(res, 503, { error: "Neon DATABASE_URL is not configured" });
   try {
     const sql = neon(process.env.DATABASE_URL);
+    if (process.env.VERCEL_ENV === "production") {
     await sql`CREATE TABLE IF NOT EXISTS whatsapp_delivery_log (
       id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
       delivery_type text NOT NULL,
@@ -67,8 +69,9 @@ export default async function handler(req, res) {
       detail text NOT NULL DEFAULT '',
       created_at timestamptz NOT NULL DEFAULT now()
     )`;
+    }
     if (req.method === "GET" && !cron) {
-      const [last] = await sql`SELECT delivery_type,status,detail,created_at FROM whatsapp_delivery_log ORDER BY created_at DESC LIMIT 1`;
+      const [last] = process.env.VERCEL_ENV === "production" ? await sql`SELECT delivery_type,status,detail,created_at FROM whatsapp_delivery_log ORDER BY created_at DESC LIMIT 1` : [null];
       const report = await buildReport(sql);
       return json(res, 200, { ok: true, configured: whatsappStatus().configured, checks: whatsappStatus(), recipientHint: numberHint(), lastDelivery: last || null, report });
     }
