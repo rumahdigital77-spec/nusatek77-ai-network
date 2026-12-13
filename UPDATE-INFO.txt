@@ -1,0 +1,11 @@
+NUSATEK 77 AI Network update bundle
+GitHub repository: rumahdigital77-spec/nusatek77-ai-network
+Source commit: 4f36f8c350ee7eb14024edc618da1b31740196a7
+Contains the 3 files changed in PR #18:
+ - .github/workflows/preview-syntax.yml
+ - api/skill-reports.js
+ - api/status.js
+
+Apply these files to the matching paths in the repository root.
+This is a source update bundle, not a full repository backup.
+It does not include or modify Neon database contents or secrets.
