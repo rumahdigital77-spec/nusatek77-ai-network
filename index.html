@@ -40,7 +40,7 @@ h1{font-size:24px;margin:0;letter-spacing:-.01em}h2{font-size:15.5px;margin:0 0 
 .btn:focus-visible,nav button:focus-visible,textarea:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
 .btn.pri{background:var(--pri);color:var(--pi);border-color:var(--pri)}
 .btn.stop{background:var(--bad);color:#fff;border-color:var(--bad)}
-.btn.sm{padding:5px 11px;font-size:13px}
+.btn.sm{padding:5px 11px;font-size:13px}.date-folder-tools{display:flex;justify-content:flex-end;padding:4px 0 8px}.date-folder-tools .btn{font-size:12px}
 .bar{display:none;gap:10px;align-items:center;flex-wrap:wrap;background:var(--bb);color:var(--bad);border:1px solid var(--bad);border-radius:12px;padding:10px 14px;margin-bottom:14px}
 .bar.on{display:flex}
 .grid{display:grid;gap:14px;margin-bottom:14px}
@@ -342,7 +342,7 @@ function historyPanel(){
   return '<div class="row"><div style="min-width:0"><strong>Run #'+escHtml(r.id)+' · '+escHtml(String(r.instruction||"").slice(0,95))+'</strong><small>'+escHtml(r.status)+' · '+(r.created_at?new Date(r.created_at).toLocaleString("id-ID"):"")+(saved?' · Tersimpan':'')+'</small></div><div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">'+actions+'</div></div>';
  }
  var dates={};active.forEach(function(r){var d=r.created_at?new Date(r.created_at).toLocaleDateString("en-CA",{timeZone:"Asia/Makassar"}):"Tanggal tidak diketahui";(dates[d]||(dates[d]=[])).push(r)});
- var dateFolders=Object.keys(dates).sort().reverse().map(function(d){var label=d==="Tanggal tidak diketahui"?d:new Date(d+"T12:00:00+08:00").toLocaleDateString("id-ID",{timeZone:"Asia/Makassar",weekday:"long",day:"numeric",month:"long",year:"numeric"});return '<details><summary>📁 '+escHtml(label)+' · '+dates[d].length+' hasil</summary>'+dates[d].map(function(r){return row(r,false)}).join("")+'</details>'}).join("");
+ var dateFolders=Object.keys(dates).sort().reverse().map(function(d){var label=d==="Tanggal tidak diketahui"?d:new Date(d+"T12:00:00+08:00").toLocaleDateString("id-ID",{timeZone:"Asia/Makassar",weekday:"long",day:"numeric",month:"long",year:"numeric"});return '<details class="date-folder"><summary>📁 '+escHtml(label)+' · '+dates[d].length+' hasil</summary><div class="date-folder-tools"><button class="btn sm stop" data-act="delete-date" data-date="'+escHtml(d)+'" title="Pindahkan semua hasil pada tanggal ini ke Sampah">🗑️ Sampah tanggal ini</button></div>'+dates[d].map(function(r){return row(r,false)}).join("")+'</details>'}).join("");
  var saved=active.filter(function(r){return !!r.saved_at});
  return C("Riwayat AI Director",'<p class="meta">Hasil dikelompokkan berdasarkan tanggal. Simpan untuk memasukkan laporan ke folder Tersimpan; Hapus memindahkan ke folder Sampah.</p><details><summary>📁 Tersimpan · '+saved.length+'</summary>'+(saved.length?saved.map(function(r){return row(r,false)}).join(""):'<p class="meta">Belum ada hasil tersimpan.</p>')+'</details>'+dateFolders+'<details><summary>🗑️ Sampah · '+trash.length+'</summary>'+(trash.length?trash.map(function(r){return row(r,true)}).join(""):'<p class="meta">Folder Sampah kosong.</p>')+'</details>');
 }
