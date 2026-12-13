@@ -90,7 +90,7 @@ pre{background:var(--bg);border-radius:10px;padding:12px;overflow:auto;font-size
 .net text{fill:var(--ink);font-size:10px;font-weight:600}
 #toasts{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:grid;gap:8px;z-index:20}
 .toast{background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.25)}
-.note{font-size:12px;color:var(--mute);margin-top:16px}
+.note{font-size:12px;color:var(--mute);margin-top:16px}.release-footer{margin-top:8px;padding:10px 0;border-top:1px solid var(--line);color:var(--mute);font-size:11.5px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}.release-footer b{color:var(--ink)}
 @media (max-width:960px){.app{grid-template-columns:1fr}aside{position:static;height:auto;padding:10px;padding-top:calc(10px + env(safe-area-inset-top,0px))}.brand{padding-bottom:8px}.ng{display:none}nav{display:flex;gap:4px;overflow-x:auto}nav button{width:auto;white-space:nowrap}nav button[aria-current="page"]{box-shadow:none}.g4{grid-template-columns:1fr 1fr}.g3,.kb{grid-template-columns:1fr 1fr}.g2,.g21{grid-template-columns:1fr}main{padding:14px 12px 36px}.bars div{grid-template-columns:110px 1fr 40px}}
 @media (max-width:560px){.g4,.g3,.kb{grid-template-columns:1fr}}
 </style>
@@ -105,6 +105,7 @@ pre{background:var(--bg);border-radius:10px;padding:12px;overflow:auto;font-size
 <div class="bar" id="stopped" role="status"><span>Emergency Stop server-side aktif. Tugas baru ditolak dan agen berhenti pada pemeriksaan berikutnya.</span><button class="btn sm" id="resume">Lanjutkan agen</button></div>
 <div id="view"></div>
 <p class="note">Data yang ditampilkan berasal dari catatan aktual. Bagian yang belum terhubung atau belum memiliki catatan ditandai belum tersedia.</p>
+<footer id="release-footer" class="release-footer" aria-label="Informasi versi aplikasi">Memuat informasi versi...</footer>
 </main></div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <script>
@@ -443,6 +444,16 @@ $("resume").onclick=async function(){if(!ownerConnected){location.href="/free-ag
 $("theme").onclick=function(){var r=document.documentElement,a=r.getAttribute("data-theme"),d=a?a==="dark":matchMedia("(prefers-color-scheme: dark)").matches;r.setAttribute("data-theme",d?"light":"dark");$("theme").textContent=d?"Mode gelap":"Mode terang"};
 $("logout").onclick=async function(){try{await fetch("/api/owner-session",{method:"DELETE",credentials:"same-origin",cache:"no-store"});}finally{ownerConnected=false;location.href="/free-agent.html"}};
 window.addEventListener("hashchange",function(){var h=location.hash.slice(1);if(V[h]&&h!==cur){cur=h;draw()}});
+async function loadReleaseInfo(){
+ try{
+  var r=await fetch("/api/version",{cache:"no-store"});
+  if(!r.ok)throw new Error("version unavailable");
+  var d=await r.json();
+  var el=$("release-footer");if(!el)return;
+  el.innerHTML='<span><b>NUSATEK 77</b></span><span>Versi '+escHtml(d.version||"—")+'</span><span>Build '+escHtml(d.commit||"local")+'</span><span>'+escHtml(d.environment||"deployment")+'</span>';
+ }catch(e){var el=$("release-footer");if(el)el.textContent="NUSATEK 77 · Informasi versi belum tersedia";}
+}
+loadReleaseInfo();
 // Aktivitas otomatis dihapus: tanpa backend, feed tidak boleh menghasilkan aktivitas palsu.
 var h0=location.hash.slice(1);if(V[h0])cur=h0;if(pendingCmd)cur="cmd";draw();bootstrapOwnerSession();
 </script>
