@@ -66,7 +66,10 @@ async function ensureSchema(sql) {
     applied_count integer NOT NULL, details jsonb NOT NULL DEFAULT '[]'::jsonb,
     created_at timestamptz NOT NULL DEFAULT now()
   )`;
-  for (const item of SEED) {
+  await sql`CREATE TABLE IF NOT EXISTS agent_skill_report_seed_control (id integer PRIMARY KEY CHECK (id=1), seeded_at timestamptz NOT NULL DEFAULT now())`;
+  const [existingReports] = await sql`SELECT COUNT(*)::int AS total FROM agent_skill_reports`;
+  const [seedMarker] = await sql`INSERT INTO agent_skill_report_seed_control(id) VALUES (1) ON CONFLICT DO NOTHING RETURNING id`;
+  if (seedMarker && Number(existingReports?.total || 0) === 0) for (const item of SEED) {
     await sql`INSERT INTO agent_skill_reports
       (report_date,agent_slug,agent_name,skill_name,version,learning_status,artifact_status,storage_status,test_status,approval_status,application_status,summary,artifact_content,sources)
       VALUES (${SEED_DATE},${item[0]},${item[1]},${item[2]},${item[3]},
