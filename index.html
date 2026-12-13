@@ -333,8 +333,39 @@ function directorPanel(){
 
 function historyPanel(){
  if(!directorHistory.length)return C("Riwayat AI Director",'<p class="meta">Belum ada riwayat eksekusi. Setelah Owner menjalankan perintah, laporan tersimpan di Neon dan muncul di sini.</p>');
- var rows=directorHistory.map(function(r){return '<div class="row"><div><strong>Run #'+escHtml(r.id)+' · '+escHtml(String(r.instruction||"").slice(0,95))+'</strong><small>'+escHtml(r.status)+' · '+(r.created_at?new Date(r.created_at).toLocaleString("id-ID"):"")+'</small></div><button class="btn sm" data-act="load-run" data-id="'+escHtml(r.id)+'">Buka hasil</button></div>'}).join("");
- return C("Riwayat AI Director",rows);
+ var active=directorHistory.filter(function(r){return !r.deleted_at}),trash=directorHistory.filter(function(r){return !!r.deleted_at});
+ function row(r,inTrash){
+  var saved=!!r.saved_at,hasReport=!!r.report;
+  var actions='<button class="btn sm" data-act="load-run" data-id="'+escHtml(r.id)+'">Buka hasil</button> ';
+  if(inTrash) actions+='<button class="btn sm" data-act="restore-run" data-id="'+escHtml(r.id)+'">Pulihkan</button>';
+  else actions+='<button class="btn sm" data-act="save-run" data-id="'+escHtml(r.id)+'">'+(saved?"Lepas simpan":"Simpan")+'</button> <button class="btn sm" data-act="delete-run" data-id="'+escHtml(r.id)+'">Hapus</button> <button class="btn sm" data-act="share-run" data-id="'+escHtml(r.id)+'" '+(!hasReport?'disabled title="Laporan akhir belum tersedia"':'')+'>Kirim</button>';
+  return '<div class="row"><div style="min-width:0"><strong>Run #'+escHtml(r.id)+' · '+escHtml(String(r.instruction||"").slice(0,95))+'</strong><small>'+escHtml(r.status)+' · '+(r.created_at?new Date(r.created_at).toLocaleString("id-ID"):"")+(saved?' · Tersimpan':'')+'</small></div><div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">'+actions+'</div></div>';
+ }
+ var dates={};active.forEach(function(r){var d=r.created_at?new Date(r.created_at).toLocaleDateString("en-CA",{timeZone:"Asia/Makassar"}):"Tanggal tidak diketahui";(dates[d]||(dates[d]=[])).push(r)});
+ var dateFolders=Object.keys(dates).sort().reverse().map(function(d){var label=d==="Tanggal tidak diketahui"?d:new Date(d+"T12:00:00+08:00").toLocaleDateString("id-ID",{timeZone:"Asia/Makassar",weekday:"long",day:"numeric",month:"long",year:"numeric"});return '<details><summary>📁 '+escHtml(label)+' · '+dates[d].length+' hasil</summary>'+dates[d].map(function(r){return row(r,false)}).join("")+'</details>'}).join("");
+ var saved=active.filter(function(r){return !!r.saved_at});
+ return C("Riwayat AI Director",'<p class="meta">Hasil dikelompokkan berdasarkan tanggal. Simpan untuk memasukkan laporan ke folder Tersimpan; Hapus memindahkan ke folder Sampah.</p><details><summary>📁 Tersimpan · '+saved.length+'</summary>'+(saved.length?saved.map(function(r){return row(r,false)}).join(""):'<p class="meta">Belum ada hasil tersimpan.</p>')+'</details>'+dateFolders+'<details><summary>🗑️ Sampah · '+trash.length+'</summary>'+(trash.length?trash.map(function(r){return row(r,true)}).join(""):'<p class="meta">Folder Sampah kosong.</p>')+'</details>');
+}
+async function updateDirectorArchive(action,id){
+ await directorRequest(action,{runId:id});
+ await loadDirectorHistory();
+ toast(action==="save-run"?"Hasil disimpan.":action==="delete-run"?"Hasil dipindahkan ke Sampah.":"Hasil dipulihkan.");
+}
+function shareDirectorRun(id){
+ var run=directorHistory.find(function(r){return String(r.id)===String(id)});
+ if(!run||!run.report)return toast("Laporan akhir belum tersedia.");
+ var destination=prompt("Masukkan tujuan Owner: alamat email atau nomor WhatsApp internasional (contoh 6281234567890).");
+ if(!destination)return;
+ var subject="Laporan AI Director NUSATEK 77 · Run #"+run.id;
+ var body=subject+"\n\nInstruksi: "+run.instruction+"\n\n"+run.report;
+ if(destination.indexOf("@")>0){
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destination.trim()))return toast("Alamat email tidak valid.");
+  location.href="mailto:"+encodeURIComponent(destination.trim())+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);
+ }else{
+  var number=destination.replace(/[^0-9]/g,"");
+  if(number.length<8)return toast("Nomor WhatsApp tidak valid. Gunakan kode negara, misalnya 628...");
+  window.open("https://wa.me/"+number+"?text="+encodeURIComponent(body),"_blank","noopener");
+ }
 }
 async function directorGet(runId){
  var url="/api/director"+(runId?"?runId="+encodeURIComponent(runId):"");
@@ -472,6 +503,10 @@ if(a==="approve-apply-skills")return approveApplySkills();
 if(a==="chip"){cmd=b.dataset.t+". Sertakan ringkasan, risiko, dan rekomendasi.";sent=false;return draw()}
 if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");if(commandFileBusy)return toast("Tunggu pembacaan lampiran selesai.");return startDirectorRun(cmd,selectedDocumentIds,commandFileContext)}
 if(a==="load-run")return loadDirectorRun(b.dataset.id);
+if(a==="save-run")return updateDirectorArchive("save-run",b.dataset.id);
+if(a==="delete-run"){if(!confirm("Pindahkan hasil ini ke folder Sampah?"))return;return updateDirectorArchive("delete-run",b.dataset.id)}
+if(a==="restore-run")return updateDirectorArchive("restore-run",b.dataset.id);
+if(a==="share-run")return shareDirectorRun(b.dataset.id);
 if(a==="delete-document")return deleteKnowledgeDocument(b.dataset.id);
 if(a==="resume-director")return resumeDirectorRun();
 if(a==="ap"){var it=AP.filter(function(x){return x.id===b.dataset.i})[0];AP=AP.filter(function(x){return x.id!==b.dataset.i});var ok=b.dataset.r==="ok";log("Owner",(ok?"Menyetujui “":"Menolak “")+it.t+"”",ok?"Berhasil":"Dibatalkan");draw();return toast(ok?"Disetujui dan dicatat di audit":"Ditolak dan dicatat di audit")}
