@@ -3,7 +3,7 @@ import { neon } from "@neondatabase/serverless";
 import { authorized } from "../lib/owner-auth.js";
 
 const MODEL = "Free AI Failover (Groq → Gemini → OpenRouter)";
-const AGENTS = [
+export const AGENTS = [
   ["executive-analyst","AI Executive Analyst","Laporan eksekutif dan KPI"],
   ["researcher","AI Researcher","Riset pasar dan kompetitor"],
   ["business-analyst","AI Business Analyst","Kelayakan usaha dan risiko"],
@@ -93,7 +93,7 @@ function retryableProviderError(error) {
   if (/HTTP 429|HTTP 400|HTTP 401|HTTP 403|HTTP 404|HTTP 422/.test(message)) return false;
   return /tidak menghasilkan teks akhir|finish_reason=length|finishReason=(MAX_TOKENS|SAFETY)|HTTP 5\d\d|fetch failed|network|timeout|aborted/i.test(message);
 }
-async function modelCall(system, prompt, maxTokens = 700) {
+export async function modelCall(system, prompt, maxTokens = 700) {
   const providers = [];
   if (process.env.GROQ_API_KEY) providers.push({
     name: "Groq Free",
