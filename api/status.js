@@ -20,7 +20,8 @@ export default async function handler(req, res) {
     ownerLogin: process.env.NUSATEK_OWNER_TOKEN ? "configured" : "needs_configuration",
     aiDirector: hasProvider ? "configured" : "needs_provider_key",
     aiProviders: providers,
-    agentRolesDefined: 12,
+    agentRolesDefined: 14,
+    specialistAgentsDefined: 13,
     agentRegistry: "not_checked",
     agentWorkersActive: 0,
     agentRuntime: "sequential_on_demand",
@@ -58,7 +59,7 @@ export default async function handler(req, res) {
     status.ownerLogin === "configured" &&
     status.aiDirector === "configured" &&
     status.agentRegistry === "connected" &&
-    status.agentRolesRegistered === 12;
+    status.agentRolesRegistered === 14;
 
   return res.status(status.ready ? 200 : 503).json(status);
 }
