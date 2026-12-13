@@ -66,7 +66,10 @@ async function ensureSchema(sql) {
     applied_count integer NOT NULL, details jsonb NOT NULL DEFAULT '[]'::jsonb,
     created_at timestamptz NOT NULL DEFAULT now()
   )`;
-  for (const item of SEED) {
+  await sql`CREATE TABLE IF NOT EXISTS agent_skill_report_seed_control (id integer PRIMARY KEY CHECK (id=1), seeded_at timestamptz NOT NULL DEFAULT now())`;
+  const [existingReports] = await sql`SELECT COUNT(*)::int AS total FROM agent_skill_reports`;
+  const [seedMarker] = await sql`INSERT INTO agent_skill_report_seed_control(id) VALUES (1) ON CONFLICT DO NOTHING RETURNING id`;
+  if (seedMarker && Number(existingReports?.total || 0) === 0) for (const item of SEED) {
     await sql`INSERT INTO agent_skill_reports
       (report_date,agent_slug,agent_name,skill_name,version,learning_status,artifact_status,storage_status,test_status,approval_status,application_status,summary,artifact_content,sources)
       VALUES (${SEED_DATE},${item[0]},${item[1]},${item[2]},${item[3]},
@@ -108,6 +111,23 @@ export default async function handler(req, res) {
     if (req.method === "POST") {
       if (!sameOrigin(req)) return res.status(403).json({ error: "Permintaan harus berasal dari situs NUSATEK." });
       const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+      if (body.action === "delete_skill_report" || body.action === "delete_skill_reports_by_date") {
+        if (body.confirm !== "DELETE_SKILL_REPORTS") return res.status(400).json({ error: "Konfirmasi penghapusan tidak valid." });
+        let removed;
+        if (body.action === "delete_skill_report") {
+          const id = String(body.id || "");
+          if (!/^\d+$/.test(id)) return res.status(400).json({ error: "ID laporan tidak valid." });
+          removed = await sql`DELETE FROM agent_skill_reports WHERE id=${id} RETURNING id,report_date,agent_slug,agent_name,version,application_status`;
+        } else {
+          const date = String(body.report_date || "");
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: "Tanggal laporan tidak valid." });
+          removed = await sql`DELETE FROM agent_skill_reports WHERE report_date=${date} RETURNING id,report_date,agent_slug,agent_name,version,application_status`;
+        }
+        if (!removed.length) return res.status(404).json({ error: "Laporan tidak ditemukan atau sudah dihapus." });
+        const reportDate = toDateOnly(removed[0].report_date);
+        await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details) VALUES ('owner',${body.action},${reportDate},${removed.length},${JSON.stringify(removed.map(x => ({id:x.id,agent_slug:x.agent_slug,agent_name:x.agent_name,version:x.version,application_status:x.application_status})))}::jsonb)`;
+        return res.status(200).json({ success: true, deleted: removed.length, reportDate, message: removed.length === 1 ? "Laporan agen dihapus permanen." : removed.length + " laporan agen dihapus permanen." });
+      }
       if (body.action !== "approve_apply_skill_pack" || body.confirm !== "APPROVE_ALL_SKILLS") {
         return res.status(400).json({ error: "Konfirmasi persetujuan tidak valid." });
       }

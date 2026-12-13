@@ -209,14 +209,19 @@ function renderSkillTeamReport(){
  var operational=rows.filter(function(x){return ["passed","failed"].includes(x.test_status)}).length;
  var approved=rows.filter(function(x){return String(x.approval_status).startsWith("approved")}).length;
  var applied=rows.filter(function(x){return x.application_status==="applied"||x.application_status==="applied_to_agent_runtime"}).length;
- var body=rows.length?rows.map(function(x,i){
-  var src=Array.isArray(x.sources)?x.sources:[];
-  return '<details class="card" style="margin:10px 0"><summary>'+String(i+1).padStart(2,"0")+' · '+escHtml(x.agent_name)+' — '+escHtml(x.skill_name)+' <span class="tag">'+escHtml(x.version)+'</span></summary><p class="meta">Tanggal laporan: '+new Date(x.report_date).toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})+'</p><p>'+escHtml(x.summary)+'</p>'+skillStatus("Pembelajaran",x.learning_status)+skillStatus("Artefak skill",x.artifact_status)+skillStatus("Penyimpanan",x.storage_status)+skillStatus("Pengujian",x.test_status)+skillStatus("Persetujuan",x.approval_status)+skillStatus("Penerapan",x.application_status)+'<div class="kc"><strong>Isi artefak / panduan kerja</strong><p class="meta" style="white-space:pre-wrap">'+escHtml(x.artifact_content)+'</p></div>'+(src.length?'<p class="meta">Sumber rujukan: '+src.map(function(u){return '<a href="'+escHtml(u)+'" target="_blank" rel="noopener noreferrer">'+escHtml(u)+'</a>'}).join(' · ')+'</p>':'')+'</details>';
+ var groups={};rows.forEach(function(x){var d=String(x.report_date).slice(0,10);(groups[d]||(groups[d]=[])).push(x)});
+ var body=rows.length?Object.keys(groups).sort().reverse().map(function(date){
+  var items=groups[date];
+  var reports=items.map(function(x,i){
+   var src=Array.isArray(x.sources)?x.sources:[];
+   return '<details class="kc" style="margin:8px 0"><summary>'+String(i+1).padStart(2,"0")+' · '+escHtml(x.agent_name)+' — '+escHtml(x.skill_name)+' <span class="tag">'+escHtml(x.version)+'</span></summary><p class="meta">Tanggal laporan: '+new Date(date+"T00:00:00").toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})+'</p><p>'+escHtml(x.summary)+'</p>'+skillStatus("Pembelajaran",x.learning_status)+skillStatus("Artefak skill",x.artifact_status)+skillStatus("Penyimpanan",x.storage_status)+skillStatus("Pengujian",x.test_status)+skillStatus("Persetujuan",x.approval_status)+skillStatus("Penerapan",x.application_status)+'<div class="kc"><strong>Isi artefak / panduan kerja</strong><p class="meta" style="white-space:pre-wrap">'+escHtml(x.artifact_content)+'</p></div>'+(src.length?'<p class="meta">Sumber rujukan: '+src.map(function(u){return '<a href="'+escHtml(u)+'" target="_blank" rel="noopener noreferrer">'+escHtml(u)+'</a>'}).join(' · ')+'</p>':'')+'<div class="date-folder-tools"><button class="btn sm stop" data-act="delete-skill-report" data-id="'+escHtml(x.id)+'" '+(skillReportPreview||skillReportBusy?'disabled':'')+'>Hapus permanen</button></div></details>';
+  }).join("");
+  return '<details class="card" style="margin:10px 0" open><summary>'+new Date(date+"T00:00:00").toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"})+' · '+items.length+' laporan</summary><div class="date-folder-tools"><button class="btn sm stop" data-act="delete-skill-date" data-date="'+escHtml(date)+'" '+(skillReportPreview||skillReportBusy?'disabled':'')+'>Hapus semua laporan tanggal ini</button></div>'+reports+'</details>';
  }).join(""):'<p class="meta">Belum ada laporan Skill Team tersimpan.</p>';
  var learningLog=(skillLearningRuns||[]).length?skillLearningRuns.map(function(x){
   return '<div class="row"><div><strong>'+new Date(x.run_date+"T00:00:00").toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})+'</strong><small>'+Number(x.completed_agents||0)+'/'+Number(x.total_agents||13)+' selesai · '+Number(x.failed_agents||0)+' gagal'+(x.error?' · '+escHtml(x.error):'')+'</small></div>'+tg(escHtml(x.status),x.status==="failed"||x.status==="partial"?"b":x.status==="running"?"w":"")+'</div>';
  }).join(""):'<p class="meta">Belum ada catatan eksekusi terjadwal. Log pertama dibuat setelah jadwal berjalan.</p>';
- return (skillReportPreview?'<div class="msg c">Mode Preview: data contoh laporan ditampilkan tanpa menulis ke database. Penyimpanan permanen di Neon baru berjalan setelah versi produksi disetujui.</div>':"")+'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button class="btn pri" data-act="refresh-skill-reports" '+(skillReportBusy?'disabled':'')+'> '+(skillReportBusy?'Memuat...':'Perbarui laporan')+'</button><button class="btn pri" data-act="approve-apply-skills" '+(skillReportBusy||skillReportPreview||latestReady!==13||latestApplied===13?'disabled':'')+'>Setujui & Terapkan 13 Skill Terbaru</button><span class="meta">Sumber: Neon PostgreSQL · akses Owner</span></div>'+(skillReportError?'<div class="msg c">'+escHtml(skillReportError)+'</div>':'')+
+ return (skillReportPreview?'<div class="msg c">Mode Preview: data contoh laporan ditampilkan tanpa menulis ke database. Penghapusan hanya tersedia di Production.</div>':"")+'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button class="btn pri" data-act="refresh-skill-reports" '+(skillReportBusy?'disabled':'')+'> '+(skillReportBusy?'Memuat...':'Perbarui laporan')+'</button><button class="btn pri" data-act="approve-apply-skills" '+(skillReportBusy||skillReportPreview||latestReady!==13||latestApplied===13?'disabled':'')+'>Setujui & Terapkan 13 Skill Terbaru</button><span class="meta">Sumber: Neon PostgreSQL · akses Owner</span></div>'+(skillReportError?'<div class="msg c">'+escHtml(skillReportError)+'</div>':'')+
  C("Persetujuan & penerapan skill",'<p class="meta">Tombol ini menyetujui 13 panduan skill dan mengaktifkannya sebagai konteks kerja agen pada tugas AI Director berikutnya. Tidak mengubah kode aplikasi, konfigurasi, atau data bisnis. Uji operasional tetap perlu dilakukan bertahap.</p>')+ G("g4",[[ "Pembelajaran selesai",learned+"/"+rows.length],[ "Artefak dibuat",artifacts+"/"+rows.length],[ "Sudah diuji operasional",operational+"/"+rows.length],[ "Disetujui / diterapkan",approved+" / "+applied]].map(function(x){return C("",'<div class="kpi"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>')}))+
  C("Otomasi pembelajaran harian",'<p class="meta">Jadwal: setiap hari pukul 02.00 WITA. Semua 13 peran agen membuat draft peningkatan skill melalui provider AI gratis yang tersedia. Log di bawah berasal dari eksekusi server, bukan status perkiraan.</p>'+learningLog)+ C("Laporan per agen",body);
 }
@@ -246,6 +251,39 @@ async function refreshSkillReports(){
  }catch(e){skillReportError=e.message}
  finally{skillReportBusy=false;if(cur==="skillrep")draw()}
 }
+async function deleteSkillReport(id){
+ if(!ownerConnected)return toast("Login Owner diperlukan.");
+ var item=skillReports.find(function(x){return String(x.id)===String(id)});
+ if(!item)return toast("Laporan tidak ditemukan.");
+ var active=item.application_status==="applied_to_agent_runtime"||item.application_status==="applied";
+ var warning=active?" Skill yang sedang dipakai agen juga akan dikeluarkan dari konteks tugas berikutnya.":"";
+ if(!confirm("Hapus permanen laporan "+item.agent_name+"? Tindakan ini tidak dapat dibatalkan."+warning))return;
+ skillReportBusy=true;skillReportError="";if(cur==="skillrep")draw();
+ try{
+  var r=await fetch("/api/skill-reports",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"delete_skill_report",id:String(id),confirm:"DELETE_SKILL_REPORTS"})});
+  var d=await r.json().catch(function(){return {error:"Respons server tidak valid"}});
+  if(!r.ok)throw new Error(d.error||("HTTP "+r.status));
+  toast(d.message||"Laporan dihapus permanen.");await refreshSkillReports();
+ }catch(e){skillReportError=e.message;toast("Penghapusan gagal: "+e.message)}
+ finally{skillReportBusy=false;if(cur==="skillrep")draw()}
+}
+async function deleteSkillReportDate(date){
+ if(!ownerConnected)return toast("Login Owner diperlukan.");
+ var items=skillReports.filter(function(x){return String(x.report_date).slice(0,10)===String(date)});
+ if(!items.length)return toast("Tidak ada laporan pada tanggal tersebut.");
+ var active=items.filter(function(x){return x.application_status==="applied_to_agent_runtime"||x.application_status==="applied"}).length;
+ var warning=active?" "+active+" skill yang sedang diterapkan juga akan dikeluarkan dari konteks tugas agen berikutnya.":"";
+ if(!confirm("Hapus permanen semua "+items.length+" laporan agen pada "+new Date(date+"T00:00:00").toLocaleDateString("id-ID")+"? Tindakan ini tidak dapat dibatalkan."+warning))return;
+ skillReportBusy=true;skillReportError="";if(cur==="skillrep")draw();
+ try{
+  var r=await fetch("/api/skill-reports",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"delete_skill_reports_by_date",report_date:String(date),confirm:"DELETE_SKILL_REPORTS"})});
+  var d=await r.json().catch(function(){return {error:"Respons server tidak valid"}});
+  if(!r.ok)throw new Error(d.error||("HTTP "+r.status));
+  toast(d.message||"Laporan tanggal tersebut dihapus permanen.");await refreshSkillReports();
+ }catch(e){skillReportError=e.message;toast("Penghapusan gagal: "+e.message)}
+ finally{skillReportBusy=false;if(cur==="skillrep")draw()}
+}
+
 
 async function loadKnowledgeDocuments(){
  if(!ownerConnected)return;
@@ -516,6 +554,8 @@ if(a==="go")return show(b.dataset.v);
 if(a==="agent-health")return refreshAgentHealth();
 if(a==="refresh-skill-reports")return refreshSkillReports();
 if(a==="approve-apply-skills")return approveApplySkills();
+if(a==="delete-skill-report")return deleteSkillReport(b.dataset.id);
+if(a==="delete-skill-date")return deleteSkillReportDate(b.dataset.date);
 if(a==="chip"){cmd=b.dataset.t+". Sertakan ringkasan, risiko, dan rekomendasi.";sent=false;return draw()}
 if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");if(commandFileBusy)return toast("Tunggu pembacaan lampiran selesai.");return startDirectorRun(cmd,selectedDocumentIds,commandFileContext)}
 if(a==="load-run")return loadDirectorRun(b.dataset.id);
