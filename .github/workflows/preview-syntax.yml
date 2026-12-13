@@ -2,6 +2,7 @@ name: Preview syntax checks
 on:
   push:
     branches:
+      - main
       - feature/ai-director-execution
       - fix/daily-learning-main
   pull_request:
@@ -21,12 +22,14 @@ jobs:
           node --check api/free-agents.js
           node --check api/daily-learning.js
           node --check api/skill-reports.js
+          node --check api/status.js
       - name: Verify the 13-agent roster and durable skill wiring
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const director = fs.readFileSync('api/director.js', 'utf8');
           const skills = fs.readFileSync('api/skill-reports.js', 'utf8');
+          const status = fs.readFileSync('api/status.js', 'utf8');
           const free = fs.readFileSync('api/free-agents.js', 'utf8');
           const directorBlock = director.match(/export const AGENTS = \[([\s\S]*?)\n\];/);
           if (!directorBlock) throw new Error('AI Director AGENTS registry not found');
@@ -39,6 +42,8 @@ jobs:
           if (directorSlugs.length !== 13 || new Set(directorSlugs).size !== 13) throw new Error('AI Director must contain exactly 13 unique specialists');
           if (!same(directorSlugs, skillSlugs)) throw new Error('Skill report roster does not match AI Director roster');
           if (freeSlugs.length !== 14 || !freeSlugs.includes('ai-director') || !same(freeSlugs.filter(x=>x!=='ai-director'), directorSlugs)) throw new Error('Free Agent registry must contain AI Director plus the same 13 specialists');
+          if (!status.includes('agentRolesDefined: 14') || !status.includes('status.agentRolesRegistered === 14')) throw new Error('Status readiness must require 14 registry entries (AI Director + 13 specialists)');
+          if (!skills.includes("storage_status='stored_as_draft' AND test_status='passed'") || !skills.includes('ready.passed_tests !== REQUIRED_SKILL_AGENTS.length')) throw new Error('Skill approval must require all 13 stored artifacts and passed tests');
           if (!director.includes('CREATE TABLE IF NOT EXISTS agent_applied_skills')) throw new Error('Durable approved skill registry is missing');
           if (!director.includes('attempt_count integer NOT NULL DEFAULT 0')) throw new Error('AI Director retry counter migration is missing');
           console.log('Roster verified: AI Director + 13 specialists; skill registry matches.');
