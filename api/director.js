@@ -220,7 +220,7 @@ async function loadRun(sql,id) {
 async function cancelPending(sql,id,status,reason) {
   await sql`UPDATE director_run_steps SET status='cancelled',error=${reason},updated_at=now()
     WHERE run_id=${String(id)} AND status IN ('queued','running')`;
-  await sql`UPDATE director_runs SET status=${status},error=${reason},updated_at=now()
+  await sql`UPDATE director_runs SET status=${status},error=${reason},source_context='',updated_at=now()
     WHERE id=${String(id)} AND status NOT IN ('completed','failed','cancelled','stopped')`;
 }
 async function createRun(sql,instruction,documentIds=[],transientContext="") {
@@ -264,7 +264,7 @@ async function createRun(sql,instruction,documentIds=[],transientContext="") {
     await sql`INSERT INTO agent_audit_events(actor,action,detail)
       VALUES ('ai-director','director-run-created',${"AI Director membuat run #"+run.id+" dan membagi tugas ke "+tasks.length+" agen."})`;
   } catch (e) {
-    await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Gagal membuat rencana").slice(0,500)},updated_at=now() WHERE id=${String(run.id)}`;
+    await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Gagal membuat rencana").slice(0,500)},source_context='',updated_at=now() WHERE id=${String(run.id)}`;
     throw e;
   }
   return loadRun(sql,run.id);
@@ -317,7 +317,7 @@ async function processRun(sql,id) {
         VALUES (${step.agent_slug},'director-agent-completed',${"Agen menyelesaikan tugas pada run #"+id})`;
     } catch (e) {
       await sql`UPDATE director_run_steps SET status='failed',error=${String(e?.message||"Agent failed").slice(0,500)},updated_at=now() WHERE id=${String(step.id)}`;
-      await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Agent failed").slice(0,500)},updated_at=now() WHERE id=${String(id)}`;
+      await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Agent failed").slice(0,500)},source_context='',updated_at=now() WHERE id=${String(id)}`;
       await sql`INSERT INTO agent_audit_events(actor,action,detail)
         VALUES (${step.agent_slug},'director-agent-failed',${"Agen gagal pada run #"+id})`;
     }
@@ -329,7 +329,7 @@ async function processRun(sql,id) {
     FROM director_run_steps WHERE run_id=${String(id)}`;
   if ((counts?.queued||0)>0 || (counts?.running||0)>0) return loadRun(sql,id);
   if ((counts?.failed||0)>0) {
-    await sql`UPDATE director_runs SET status='failed',error='Satu atau lebih agen gagal.',updated_at=now() WHERE id=${String(id)} AND status='running'`;
+    await sql`UPDATE director_runs SET status='failed',error='Satu atau lebih agen gagal.',source_context='',updated_at=now() WHERE id=${String(id)} AND status='running'`;
     return loadRun(sql,id);
   }
   const [finalizer]=await sql`UPDATE director_runs SET status='synthesizing',updated_at=now()
@@ -346,13 +346,13 @@ async function processRun(sql,id) {
       900
     );
     if (await isStopped(sql)) { await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id); }
-    await sql`UPDATE director_runs SET status='completed',report=${report},error=NULL,updated_at=now() WHERE id=${String(id)} AND status='synthesizing'`;
+    await sql`UPDATE director_runs SET status='completed',report=${report},error=NULL,source_context='',updated_at=now() WHERE id=${String(id)} AND status='synthesizing'`;
     await sql`INSERT INTO agent_messages(run_id,from_agent_slug,to_agent_slug,message)
       VALUES (${String(id)},'ai-director','owner',${report})`;
     await sql`INSERT INTO agent_audit_events(actor,action,detail)
       VALUES ('ai-director','director-run-completed',${"AI Director menyelesaikan laporan run #"+id})`;
   } catch (e) {
-    await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Synthesis failed").slice(0,500)},updated_at=now() WHERE id=${String(id)}`;
+    await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Synthesis failed").slice(0,500)},source_context='',updated_at=now() WHERE id=${String(id)}`;
   }
   return loadRun(sql,id);
 }
