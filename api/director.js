@@ -186,6 +186,18 @@ async function ensureSchema(sql) {
     created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
   )`;
   await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS source_context text NOT NULL DEFAULT ''`;
+  await sql`CREATE TABLE IF NOT EXISTS agent_applied_skills (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, agent_slug text NOT NULL, agent_name text NOT NULL,
+    skill_name text NOT NULL, version text NOT NULL, artifact_content text NOT NULL DEFAULT '',
+    source_report_date date, approved_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(agent_slug,version)
+  )`;
+  await sql`INSERT INTO agent_applied_skills(agent_slug,agent_name,skill_name,version,artifact_content,source_report_date,approved_at,updated_at)
+    SELECT DISTINCT ON (agent_slug,version) agent_slug,agent_name,skill_name,version,artifact_content,report_date,COALESCE(updated_at,now()),now()
+    FROM agent_skill_reports WHERE approval_status='approved_by_owner' AND application_status='applied_to_agent_runtime'
+    ORDER BY agent_slug,version,updated_at DESC
+    ON CONFLICT(agent_slug,version) DO UPDATE SET agent_name=EXCLUDED.agent_name,skill_name=EXCLUDED.skill_name,
+      artifact_content=EXCLUDED.artifact_content,source_report_date=EXCLUDED.source_report_date,approved_at=EXCLUDED.approved_at,updated_at=now()`;
   await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS source_document_ids jsonb NOT NULL DEFAULT '[]'::jsonb`;
   await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS saved_at timestamptz`;
   await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS deleted_at timestamptz`;
