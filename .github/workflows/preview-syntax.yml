@@ -28,13 +28,13 @@ jobs:
           const director = fs.readFileSync('api/director.js', 'utf8');
           const skills = fs.readFileSync('api/skill-reports.js', 'utf8');
           const free = fs.readFileSync('api/free-agents.js', 'utf8');
-          const directorBlock = director.match(/export const AGENTS = \[([\\s\\S]*?)\\n\\];/);
+          const directorBlock = director.match(/export const AGENTS = \[([\s\S]*?)\n\];/);
           if (!directorBlock) throw new Error('AI Director AGENTS registry not found');
-          const directorSlugs = [...directorBlock[1].matchAll(/^\\s*\\["([^"]+)"/gm)].map(m => m[1]);
-          const skillBlock = skills.match(/const REQUIRED_SKILL_AGENTS = \[([\\s\\S]*?)\\n\];/);
+          const directorSlugs = [...directorBlock[1].matchAll(/^\s*\["([^"]+)"/gm)].map(m => m[1]);
+          const skillBlock = skills.match(/const REQUIRED_SKILL_AGENTS = \[([\s\S]*?)\n\];/);
           if (!skillBlock) throw new Error('Skill report required roster not found');
           const skillSlugs = [...skillBlock[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
-          const freeSlugs = [...free.matchAll(/^\\s*\\["([^"]+)"/gm)].map(m => m[1]);
+          const freeSlugs = [...free.matchAll(/^\s*\["([^"]+)"/gm)].map(m => m[1]);
           const same = (a,b) => a.length===b.length && a.every(x=>b.includes(x));
           if (directorSlugs.length !== 13 || new Set(directorSlugs).size !== 13) throw new Error('AI Director must contain exactly 13 unique specialists');
           if (!same(directorSlugs, skillSlugs)) throw new Error('Skill report roster does not match AI Director roster');
