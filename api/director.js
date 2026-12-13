@@ -187,6 +187,8 @@ async function ensureSchema(sql) {
   )`;
   await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS source_context text NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS source_document_ids jsonb NOT NULL DEFAULT '[]'::jsonb`;
+  await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS saved_at timestamptz`;
+  await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS deleted_at timestamptz`;
   await sql`CREATE TABLE IF NOT EXISTS director_run_steps (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     run_id bigint NOT NULL REFERENCES director_runs(id),
@@ -210,7 +212,7 @@ async function isStopped(sql) {
   return !!c?.emergency_stop;
 }
 async function loadRun(sql,id) {
-  const [run]=await sql`SELECT id,instruction,status,model_id,plan,report,error,source_document_ids,created_at,updated_at FROM director_runs WHERE id=${String(id)}`;
+  const [run]=await sql`SELECT id,instruction,status,model_id,plan,report,error,source_document_ids,saved_at,deleted_at,created_at,updated_at FROM director_runs WHERE id=${String(id)}`;
   if (!run) return null;
   const steps=await sql`SELECT s.id,s.agent_slug,a.name AS agent_name,s.instruction,s.status,s.result,s.error,s.created_at,s.updated_at
     FROM director_run_steps s JOIN agent_registry a ON a.slug=s.agent_slug
@@ -379,7 +381,7 @@ export default async function handler(req,res) {
     if (req.method==="GET") {
       const id=req.query?.runId;
       if (id) { const run=await loadRun(sql,id);return run?res.status(200).json(run):res.status(404).json({error:"Run not found"}); }
-      const runs=await sql`SELECT id,instruction,status,model_id,report,error,created_at,updated_at FROM director_runs ORDER BY created_at DESC LIMIT 20`;
+      const runs=await sql`SELECT id,instruction,status,model_id,report,error,saved_at,deleted_at,created_at,updated_at FROM director_runs ORDER BY created_at DESC LIMIT 100`;
       return res.status(200).json({runs,model:MODEL,modelFreeUntil:"2026-12-15",emergencyStop:await isStopped(sql)});
     }
     const body=bodyOf(req);
@@ -395,6 +397,16 @@ export default async function handler(req,res) {
     if (body.action==="execute") {
       const run=await createRun(sql,String(body.instruction||"").trim(),body.documentIds||[],String(body.sourceContext||"").slice(0,25000));
       return res.status(202).json(run);
+    }
+    if (["save-run","delete-run","restore-run"].includes(body.action)) {
+      if (!/^\\d+$/.test(String(body.runId||""))) return res.status(400).json({error:"runId tidak valid"});
+      let updated;
+      if (body.action==="save-run") updated=await sql`UPDATE director_runs SET saved_at=CASE WHEN saved_at IS NULL THEN now() ELSE NULL END,updated_at=now() WHERE id=${String(body.runId)} RETURNING id,saved_at,deleted_at`;
+      else if (body.action==="delete-run") updated=await sql`UPDATE director_runs SET deleted_at=now(),updated_at=now() WHERE id=${String(body.runId)} AND deleted_at IS NULL RETURNING id,saved_at,deleted_at`;
+      else updated=await sql`UPDATE director_runs SET deleted_at=NULL,updated_at=now() WHERE id=${String(body.runId)} AND deleted_at IS NOT NULL RETURNING id,saved_at,deleted_at`;
+      if (!updated.length) return res.status(404).json({error:"Riwayat tidak ditemukan atau statusnya sudah berubah."});
+      await sql`INSERT INTO agent_audit_events(actor,action,detail) VALUES ('owner',${"director-"+body.action},${"Owner memperbarui arsip run #"+body.runId})`;
+      return res.status(200).json({success:true,run:updated[0]});
     }
     if (body.action==="process") {
       if (!body.runId) return res.status(400).json({error:"runId is required"});
