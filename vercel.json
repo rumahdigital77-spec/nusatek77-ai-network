@@ -36,5 +36,16 @@
         }
       ]
     }
-  ]
+  ],
+  "crons": [
+    {
+      "path": "/api/daily-learning",
+      "schedule": "0 18 * * *"
+    }
+  ],
+  "functions": {
+    "api/daily-learning.js": {
+      "maxDuration": 300
+    }
+  }
 }
