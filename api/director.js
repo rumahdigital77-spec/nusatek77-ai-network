@@ -2,6 +2,7 @@
 import { neon } from "@neondatabase/serverless";
 import { authorized } from "../lib/owner-auth.js";
 import { apkStatusText } from "../lib/apk.js";
+import { optimizeAgentSequence, quantumInspiredOptimizerInfo } from "../lib/quantum-inspired.js";
 
 const MODEL = "Free AI Failover (Groq → Gemini → OpenRouter)";
 export const AGENTS = [
@@ -321,9 +322,12 @@ async function createRun(sql,instruction,documentIds=[],transientContext="") {
       const have=new Set(tasks.map(t=>t.agentSlug));
       for (const a of AGENTS) if (!have.has(a[0])) tasks.push({agentSlug:a[0],instruction:("Kerjakan bagian peran Anda ("+a[2]+") untuk instruksi Owner berikut. Sebutkan data yang dibutuhkan jika sumber tidak tersedia: "+instruction).slice(0,1800)});
     }
+    const originalTaskCount = tasks.length;
+    const optimizedTasks = optimizeAgentSequence(tasks);
+    tasks.splice(0, tasks.length, ...optimizedTasks);
     for (const t of tasks) await sql`INSERT INTO director_run_steps(run_id,agent_slug,instruction,status)
       VALUES (${String(run.id)},${t.agentSlug},${t.instruction},'queued')`;
-    await sql`UPDATE director_runs SET status='running',plan=${JSON.stringify({tasks,planner:"AI Director"})}::jsonb,source_context=${sourceContext},source_document_ids=${JSON.stringify(attached.map(d=>String(d.id)))}::jsonb,updated_at=now() WHERE id=${String(run.id)}`;
+    await sql`UPDATE director_runs SET status='running',plan=${JSON.stringify({tasks,planner:"AI Director",optimizer:quantumInspiredOptimizerInfo,optimizerInputCount:originalTaskCount})}::jsonb,source_context=${sourceContext},source_document_ids=${JSON.stringify(attached.map(d=>String(d.id)))}::jsonb,updated_at=now() WHERE id=${String(run.id)}`;
     await sql`INSERT INTO agent_messages(run_id,from_agent_slug,to_agent_slug,message)
       VALUES (${String(run.id)},'ai-director','ai-director',${"Rencana delegasi dibuat untuk "+tasks.length+" agen."})`;
     await sql`INSERT INTO agent_audit_events(actor,action,detail)
