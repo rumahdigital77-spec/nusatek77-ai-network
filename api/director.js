@@ -447,7 +447,7 @@ export default async function handler(req,res) {
   let model={status:"unavailable",message:"Model belum berhasil diuji."};
   try{await modelCall("Balas hanya dengan kata OK.","Tes koneksi internal NUSATEK 77. Balas OK.",128);model={status:"connected",message:"AI berhasil merespons melalui jalur provider gratis otomatis."};}
   catch(e){model={status:"error",message:String(e?.message||"Model tidak tersedia").slice(0,300)};}
-  return res.status(200).json({checkedAt:dbCheck.checked_at,database:"connected",model,agents,note:"Status agen berasal dari eksekusi terakhir yang tercatat. Tes model memeriksa jalur AI bersama, bukan menjalankan 12 tugas terpisah."});
+  return res.status(200).json({checkedAt:dbCheck.checked_at,database:"connected",model,agents,note:"Status agen berasal dari eksekusi terakhir yang tercatat. Tes model memeriksa jalur AI bersama, bukan menjalankan 13 tugas spesialis secara terpisah."});
  }
 
     if (body.action==="execute") {
