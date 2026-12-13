@@ -50,3 +50,4 @@ Permintaan Owner: hapus menu yang dinilai kurang baik.
 - Dashboard: kartu "Aplikasi Android (APK)" di menu AI Agents (Unduh, Periksa status, Bangun APK baru).
 - AI Director: bila instruksi menyebut apk/aab/android, status pipeline APK nyata dari sistem disisipkan ke konteks agen agar laporan berdasar fakta, bukan "tidak ada artefak".
 - `sw.js` cache dinaikkan ke n77-v4.
+- Laporan akhir AI Director untuk instruksi apk/aab/android selalu diawali blok "FAKTA SISTEM — STATUS APK" yang ditulis sistem (bukan model), berisi versi, SHA-256, status build, dan cara unduh; model dilarang menyatakan APK tidak ada bila fakta itu tersedia.
