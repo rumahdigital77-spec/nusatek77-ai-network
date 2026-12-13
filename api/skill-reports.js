@@ -154,17 +154,22 @@ export default async function handler(req, res) {
       }
       const [ready] = await sql`SELECT report_date, COUNT(*)::int AS total,
           COUNT(DISTINCT agent_slug)::int AS unique_agents,
+          COUNT(*) FILTER (WHERE storage_status='stored_as_draft')::int AS stored_artifacts,
+          COUNT(*) FILTER (WHERE test_status='passed')::int AS passed_tests,
           array_agg(DISTINCT agent_slug) AS agent_slugs
         FROM agent_skill_reports
         WHERE report_date=(SELECT MAX(report_date) FROM agent_skill_reports)
           AND learning_status='completed' AND artifact_status='created'
+          AND storage_status='stored_as_draft' AND test_status='passed'
         GROUP BY report_date`;
       const actualAgents = new Set((ready?.agent_slugs || []).map(String));
       const rosterMatches = REQUIRED_SKILL_AGENTS.every(slug => actualAgents.has(slug)) &&
         actualAgents.size === REQUIRED_SKILL_AGENTS.length;
       if (!ready || ready.total !== REQUIRED_SKILL_AGENTS.length ||
-          ready.unique_agents !== REQUIRED_SKILL_AGENTS.length || !rosterMatches) {
-        return res.status(409).json({ error: "Paket skill belum lengkap atau tidak cocok dengan roster 13 agen aktif. Tidak ada skill yang diterapkan." });
+          ready.unique_agents !== REQUIRED_SKILL_AGENTS.length ||
+          ready.stored_artifacts !== REQUIRED_SKILL_AGENTS.length ||
+          ready.passed_tests !== REQUIRED_SKILL_AGENTS.length || !rosterMatches) {
+        return res.status(409).json({ error: "Paket skill belum memenuhi seluruh gate: 13 agen harus selesai belajar, artefak tersimpan, dan seluruh 13 tes berstatus passed. Tidak ada skill yang diterapkan." });
       }
       const changed = await sql`UPDATE agent_skill_reports SET
           approval_status='approved_by_owner', application_status='applied_to_agent_runtime', updated_at=now()
