@@ -123,7 +123,7 @@ var spark=function(a,c){var m=Math.max.apply(0,a),n=Math.min.apply(0,a),p=a.map(
 var donut=function(parts,mid,sub){var o=0,s='';parts.forEach(function(p){var l=p[1]/parts.reduce(function(a,b){return a+b[1]},0)*251.3;s+='<circle cx="50" cy="50" r="40" fill="none" stroke="'+p[2]+'" stroke-width="13" stroke-dasharray="'+l+' 251.3" stroke-dashoffset="'+(-o)+'" transform="rotate(-90 50 50)"/>';o+=l});return '<svg viewBox="0 0 100 100" width="130" height="130" role="img" aria-label="'+mid+'"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--line)" stroke-width="13"/>'+s+'<text x="50" y="49" text-anchor="middle" style="font-size:15px;font-weight:800;fill:var(--ink)">'+mid+'</text><text x="50" y="62" text-anchor="middle" style="font-size:7px;fill:var(--mute)">'+sub+'</text></svg>'};
 var MC={"Groq GPT-OSS 20B":"#4b7bec"};
 var stopped=false,ownerConnected=false,bud=10,sent=false,docQ="",directorRun=null,directorBusy=false,directorHistory=[],agentHealth=null,agentHealthBusy=false,knowledgeDocuments=[],selectedDocumentIds=[],knowledgeBusy=false,knowledgeMessage="",skillReports=[],skillLearningRuns=[],skillReportBusy=false,skillReportError="",skillReportPreview=false;
-var cmd="";
+var cmd="";var commandFiles=[];var commandFileContext="";var commandFileBusy=false;
 var pendingCmd=sessionStorage.getItem("nusatek_pending_instruction");if(pendingCmd){cmd=pendingCmd;sessionStorage.removeItem("nusatek_pending_instruction");}
 var AG=[
 ["AI Director","Director","Koordinator utama: menerima instruksi Owner, membagi tugas, menyatukan hasil, melaporkan perkembangan","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],
@@ -153,7 +153,7 @@ function feed(){return L(AU.slice(0,6).map(function(a){return [a[2],a[1]+" · "+
 function rep(){return C("Laporan eksekutif",'<p class="meta">Belum ada laporan aktual.</p>')}
 var V={
 home:["Executive Dashboard","Ringkasan data aktual perusahaan",function(){var h=new Date().getHours(),g=h<11?"pagi":h<15?"siang":h<19?"sore":"malam";return C("",'<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><div><h2>Selamat '+g+', Owner</h2><p>'+new Date().toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"})+'</p></div><span class="live"><i></i>Status data aktual</span></div>',"hero")+G("g4",[["Agen aktif","0/13"],["Tugas berjalan","0"],["Menunggu persetujuan",String(AP.length)],["Biaya bulan ini","Rp0"]].map(function(s){return C("",'<div class="kpi"><small>'+s[0]+'</small><b>'+s[1]+'</b></div>')}))+G("g21",[C("Jaringan AI",'<p class="meta">Periksa koneksi dan aktivitas pada menu AI Agents.</p>'),C("Antrean persetujuan",AP.length?String(AP.length)+" tindakan menunggu":"Belum ada tindakan menunggu")])+G("g2",[C("Kinerja unit bisnis",'<p class="meta">Belum ada unit bisnis atau KPI aktual yang tercatat.</p>'),C("Aktivitas terbaru",'<div id="feed">'+feed()+'</div>')])}],
-cmd:["AI Command Center","Beri instruksi dan pantau hasilnya",function(){var fl='<ol class="f">'+FL.map(function(f,i){return '<li><span class="dot">'+(i+1)+'</span><div><strong>'+f[0]+'</strong><small>'+f[1]+'</small></div>'+tg("Alur sistem","i")+'</li>'}).join('')+'</ol>';var ch=["Analisis seluruh unit bisnis","Laporan arus kas bulan ini","Riset kompetitor unit baru","Audit konsistensi data","Belum ada tugas tercatat bulan depan"];return G("g21",[C("Perintah untuk AI Director",'<div class="chips" style="margin-bottom:10px">'+ch.map(function(c){return '<button data-act="chip" data-t="'+c+'">'+c+'</button>'}).join('')+'</div><textarea id="cmd" aria-label="Perintah">'+cmd+'</textarea><div style="margin-top:10px"><button class="btn pri" data-act="send">Kirim ke AI Director</button> '+(stopped?'<span class="meta">Agen sedang dihentikan.</span>':'')+'</div>'),C("Alur kerja jaringan AI",fl)])+(directorRun?directorPanel():"")+historyPanel()}],
+cmd:["AI Command Center","Beri instruksi dan pantau hasilnya",function(){var fl='<ol class="f">'+FL.map(function(f,i){return '<li><span class="dot">'+(i+1)+'</span><div><strong>'+f[0]+'</strong><small>'+f[1]+'</small></div>'+tg("Alur sistem","i")+'</li>'}).join('')+'</ol>';var ch=["Analisis seluruh unit bisnis","Laporan arus kas bulan ini","Riset kompetitor unit baru","Audit konsistensi data","Belum ada tugas tercatat bulan depan"];return G("g21",[C("Perintah untuk AI Director",'<div class="chips" style="margin-bottom:10px">'+ch.map(function(c){return '<button data-act="chip" data-t="'+c+'">'+c+'</button>'}).join('')+'</div><textarea id="cmd" aria-label="Perintah">'+cmd+'</textarea><div class="attach-box" style="margin-top:12px;padding:12px;border:1px dashed var(--line);border-radius:12px"><label for="commandFileUpload"><strong>Lampirkan file untuk dianalisis</strong></label><input id="commandFileUpload" type="file" multiple style="display:block;max-width:100%;margin-top:8px"/><p class="meta" style="margin:6px 0 0">Pilih beberapa file dari perangkat. File asli dibaca di browser dan tidak diarsipkan. Teks hasil ekstraksi dipakai sementara selama tugas berjalan lalu dihapus. Tidak ada batas ukuran buatan; batas perangkat/browser dan kemampuan membaca format tetap berlaku. Teks hasil ekstraksi yang dikirim ke agen dibatasi 25.000 karakter per tugas.</p><div id="commandFileList" class="meta" style="margin-top:8px">Belum ada lampiran.</div></div><div style="margin-top:10px"><button class="btn pri" data-act="send">Kirim ke AI Director</button> '+(stopped?'<span class="meta">Agen sedang dihentikan.</span>':'')+'</div>'),C("Alur kerja jaringan AI",fl)])+(directorRun?directorPanel():"")+historyPanel()}],
 appr:["Approval Center","Tindakan yang menunggu keputusan Anda",function(){var p=AP.length?AP.map(function(a){return '<div class="row"><div><strong>'+a.t+'</strong> '+tg(a.l,"w")+'<small>'+a.d+'</small><div class="meta">Payload '+a.v+' · kunci '+a.k+'. Jika rincian berubah, persetujuan lama tidak berlaku.</div></div><div style="display:flex;gap:6px"><button class="btn sm pri" data-act="ap" data-r="ok" data-i="'+a.id+'">Setujui</button><button class="btn sm" data-act="ap" data-r="no" data-i="'+a.id+'">Tolak</button></div></div>'}).join(''):'<p class="meta">Tidak ada tindakan yang menunggu.</p>';var lv=[["Level 1","AI bekerja sendiri","Baca data diizinkan, riset, analisis, laporan"],["Level 2","AI berdiskusi","Bertukar informasi, mengkritik, minta perbaikan"],["Level 3","Wajib persetujuan","Ubah database, edit aplikasi produksi, kirim email, transaksi"],["Level 4","Hanya Owner","Hapus permanen, ubah hak admin, keluarkan dana, keputusan strategis"]];return C("Menunggu keputusan",p)+G("g4",lv.map(function(x){return C(x[0]+" · "+x[1],'<span class="meta">'+x[2]+'</span>')}))+C("Kebijakan kewenangan AI",T(["Jenis pekerjaan","Kewenangan AI"],[["Membaca data yang diizinkan",tg("Boleh")],["Melakukan riset",tg("Boleh")],["Membuat analisis",tg("Boleh")],["Menyusun laporan",tg("Boleh")],["Membuat draf dokumen",tg("Boleh")],["Mengusulkan perubahan sistem",tg("Boleh, sebagai usulan")],["Mengirim pembayaran",tg("Wajib persetujuan","w")],["Menghapus data",tg("Wajib persetujuan","w")],["Mengubah konfigurasi penting",tg("Wajib persetujuan","w")],["Mengirim dokumen resmi",tg("Wajib persetujuan","w")],["Mengubah hak akses",tg("Wajib persetujuan","w")]]))+'<p class="meta">Fail closed: jika sistem gagal atau persetujuan tidak tersedia, tindakan berisiko berhenti. Persetujuan mencatat siapa, apa, versi, waktu, dan hasil pelaksanaan.</p>'}],
 agents:["AI Agents","Pemantauan 13 agen spesialis dan AI Director sebagai koordinator berdasarkan database, koneksi model, dan riwayat eksekusi.",function(){
  var bySlug={};(agentHealth&&agentHealth.agents||[]).forEach(function(x){bySlug[x.slug]=x});
@@ -368,14 +368,68 @@ async function resumeDirectorRun(){
   if(directorRun.status==="completed")toast("Laporan tersimpan di Neon.");
   else if(!["failed","cancelled","stopped"].includes(directorRun.status))toast("Run masih berjalan; lanjutkan kembali dari riwayat.");
  }catch(e){toast(e.message)}
- finally{directorBusy=false;draw();loadDirectorHistory()}
+ finally{directorBusy=false;commandFiles=[];commandFileContext="";draw();loadDirectorHistory()}
 }
-async function startDirectorRun(instruction,documentIds){
+
+function loadBrowserScript(src,globalName){
+ return new Promise(function(resolve,reject){
+  if(window[globalName])return resolve(window[globalName]);
+  var s=document.createElement("script");s.src=src;s.async=true;
+  s.onload=function(){window[globalName]?resolve(window[globalName]):reject(new Error("Library tidak tersedia: "+globalName))};
+  s.onerror=function(){reject(new Error("Gagal memuat pembaca file "+globalName))};document.head.appendChild(s);
+ });
+}
+async function extractCommandFile(file){
+ var name=file.name||"lampiran",ext=name.split(".").pop().toLowerCase(),type=file.type||"";
+ if(["txt","csv","tsv","json","md","markdown","html","htm","xml","log","yaml","yml","ini","sql"].includes(ext)||type.startsWith("text/"))return await file.text();
+ if(ext==="pdf"||type==="application/pdf"){
+  var pdfjs=await loadBrowserScript("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js","pdfjsLib");
+  pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  var pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise,parts=[];
+  for(var n=1;n<=pdf.numPages;n++){var page=await pdf.getPage(n),content=await page.getTextContent();parts.push(content.items.map(function(x){return x.str}).join(" "))}
+  return parts.join("\n");
+ }
+ if(ext==="docx"){
+  var mammoth=await loadBrowserScript("https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.9.0/mammoth.browser.min.js","mammoth");
+  return (await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()})).value;
+ }
+ if(["xlsx","xls"].includes(ext)){
+  var xlsx=await loadBrowserScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js","XLSX");
+  var wb=xlsx.read(await file.arrayBuffer(),{type:"array"});return wb.SheetNames.map(function(s){return "SHEET: "+s+"\n"+xlsx.utils.sheet_to_csv(wb.Sheets[s])}).join("\n\n");
+ }
+ if(["png","jpg","jpeg","webp","bmp","tif","tiff"].includes(ext)||type.startsWith("image/")){
+  var tess=await loadBrowserScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js","Tesseract");
+  var worker=await tess.createWorker("eng+ind");try{return (await worker.recognize(file)).data.text||""}finally{await worker.terminate()}
+ }
+ throw new Error("Format "+(ext||type||"tidak dikenal")+" belum didukung. Format didukung: PDF, DOCX, XLS/XLSX, TXT, CSV, TSV, JSON, MD, HTML, XML, LOG, YAML, SQL, serta gambar PNG/JPG/WEBP (OCR).");
+}
+async function readCommandFiles(fileList){
+ var files=Array.from(fileList||[]);if(!files.length)return;
+ commandFileBusy=true;commandFiles=[];commandFileContext="";if(cur==="cmd")draw();
+ try{
+  var chunks=[];
+  for(var i=0;i<files.length;i++){
+   var file=files[i];toast("Membaca "+file.name+" ("+(i+1)+"/"+files.length+")");
+   var extracted=await extractCommandFile(file);
+   if(!String(extracted||"").trim())throw new Error(file.name+": tidak ditemukan teks yang dapat dibaca.");
+   commandFiles.push({name:file.name,size:file.size,type:file.type||"jenis tidak diketahui"});
+   chunks.push("### LAMPIRAN: "+file.name+" | "+(file.type||"jenis tidak diketahui")+" | "+file.size+" byte\n"+String(extracted).slice(0,25000));
+  }
+  commandFileContext=chunks.join("\n\n").slice(0,25000);toast(files.length+" lampiran siap dianalisis.");
+ }catch(e){commandFiles=[];commandFileContext="";toast("Lampiran tidak dapat diproses: "+e.message)}
+ finally{commandFileBusy=false;if(cur==="cmd")draw();updateCommandFileList()}
+}
+function updateCommandFileList(){
+ var el=$("commandFileList");if(!el)return;
+ el.textContent=commandFileBusy?"Sedang membaca file...":commandFiles.length?commandFiles.map(function(f){return f.name+" · "+(f.size/1024/1024).toFixed(2)+" MB · siap dianalisis"}).join(" | "):"Belum ada lampiran.";
+}
+
+async function startDirectorRun(instruction,documentIds,transientContext){
  if(!ownerConnected){sessionStorage.setItem("nusatek_pending_instruction",instruction);location.href="/free-agent.html";return}
  if(directorBusy)return;
  directorBusy=true;sent=true;directorRun={status:"planning",steps:[]};draw();
  try{
-  var started=await directorRequest("execute",{instruction:instruction,documentIds:Array.isArray(documentIds)?documentIds:[]});
+  var started=await directorRequest("execute",{instruction:instruction,documentIds:Array.isArray(documentIds)?documentIds:[],sourceContext:String(transientContext||"")});
   directorRun=started;draw();
   var tries=0;
   while(tries<16 && !["completed","failed","cancelled","stopped"].includes(directorRun.status)){
@@ -408,7 +462,7 @@ async function bootstrapOwnerSession(){
 
 var NG=[["Kendali",["home","cmd","appr"]],["Jaringan AI",["agents","comm"]],["Knowledge Center",["know","skillrep"]],["Bisnis",["social","rep","integ"]],["Sistem",["set","bp"]]],cur="home";
 function nav(){$("nav").innerHTML=NG.map(function(g){return '<div class="ng">'+g[0]+'</div>'+g[1].map(function(k){var n=k==="appr"&&AP.length?'<span class="n">'+AP.length+'</span>':'';return '<button data-act="go" data-v="'+k+'"'+(k===cur?' aria-current="page"':'')+'>'+ic(k)+V[k][0]+n+'</button>'}).join('')}).join('')}
-function draw(){$("title").textContent=V[cur][0];$("subt").textContent=V[cur][1];$("view").innerHTML=V[cur][2]();nav()}
+function draw(){$("title").textContent=V[cur][0];$("subt").textContent=V[cur][1];$("view").innerHTML=V[cur][2]();nav();if(cur==="cmd")updateCommandFileList()}
 function show(k){cur=k;draw();location.hash=k;window.scrollTo(0,0)}
 document.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act;
 if(a==="go")return show(b.dataset.v);
@@ -416,7 +470,7 @@ if(a==="agent-health")return refreshAgentHealth();
 if(a==="refresh-skill-reports")return refreshSkillReports();
 if(a==="approve-apply-skills")return approveApplySkills();
 if(a==="chip"){cmd=b.dataset.t+". Sertakan ringkasan, risiko, dan rekomendasi.";sent=false;return draw()}
-if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");return startDirectorRun(cmd,selectedDocumentIds)}
+if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");if(commandFileBusy)return toast("Tunggu pembacaan lampiran selesai.");return startDirectorRun(cmd,selectedDocumentIds,commandFileContext)}
 if(a==="load-run")return loadDirectorRun(b.dataset.id);
 if(a==="delete-document")return deleteKnowledgeDocument(b.dataset.id);
 if(a==="resume-director")return resumeDirectorRun();
@@ -426,6 +480,7 @@ if(a==="assign"){var g=AG[+b.dataset.n];cmd="Untuk "+g[0]+": ";sent=false;toast(
 });
 document.addEventListener("change",function(e){
  if(e.target.id==="docUpload"){var files=e.target.files;uploadKnowledgeFiles(files);e.target.value="";return}
+ if(e.target.id==="commandFileUpload"){readCommandFiles(e.target.files);e.target.value="";return}
  if(e.target.matches("[data-doc-select]")){
   var id=String(e.target.getAttribute("data-doc-select"));
   if(e.target.checked){if(!selectedDocumentIds.includes(id)){if(selectedDocumentIds.length>=5){e.target.checked=false;return toast("Maksimum 5 dokumen per analisis.")}selectedDocumentIds.push(id)}}
