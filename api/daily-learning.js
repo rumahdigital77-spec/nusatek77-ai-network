@@ -77,21 +77,23 @@ async function saveResult(sql, date, agent, version, result, error) {
   const [slug, name] = agent;
   const ok = !error;
   const summary = ok ? String(result).replace(/\s+/g, " ").slice(0, 900) : String(error).slice(0, 900);
-  await sql`INSERT INTO agent_skill_reports
-    (report_date,agent_slug,agent_name,skill_name,version,learning_status,artifact_status,
-     storage_status,test_status,approval_status,application_status,summary,artifact_content,sources)
-    VALUES (${date},${slug},${name},${name + " Daily Skill Refresh"},${version},
-      ${ok ? "completed" : "failed"},${ok ? "created" : "not_created"},
-      ${ok ? "stored_in_skill_registry" : "failed"},'not_tested',
-      'draft_only_no_change_requested','not_applied',${summary},${ok ? String(result) : ""},
-      '[]'::jsonb)
-    ON CONFLICT (report_date,agent_slug,version) DO UPDATE SET
-      learning_status=EXCLUDED.learning_status, artifact_status=EXCLUDED.artifact_status,
-      storage_status=EXCLUDED.storage_status, test_status=EXCLUDED.test_status,
-      approval_status=EXCLUDED.approval_status, application_status=EXCLUDED.application_status,
-      summary=EXCLUDED.summary, artifact_content=EXCLUDED.artifact_content, updated_at=now()`;
-  await sql`INSERT INTO agent_learning_events(run_date,agent_slug,agent_name,status,detail)
-    VALUES (${date},${slug},${name},${ok ? "completed" : "failed"},${ok ? "Skill draft tersimpan; menunggu pengujian dan persetujuan Owner." : String(error).slice(0,900)})`;
+  await Promise.all([
+    sql`INSERT INTO agent_skill_reports
+      (report_date,agent_slug,agent_name,skill_name,version,learning_status,artifact_status,
+       storage_status,test_status,approval_status,application_status,summary,artifact_content,sources)
+      VALUES (${date},${slug},${name},${name + " Daily Skill Refresh"},${version},
+        ${ok ? "completed" : "failed"},${ok ? "created" : "not_created"},
+        ${ok ? "stored_in_skill_registry" : "failed"},'not_tested',
+        'draft_only_no_change_requested','not_applied',${summary},${ok ? String(result) : ""},
+        '[]'::jsonb)
+      ON CONFLICT (report_date,agent_slug,version) DO UPDATE SET
+        learning_status=EXCLUDED.learning_status, artifact_status=EXCLUDED.artifact_status,
+        storage_status=EXCLUDED.storage_status, test_status=EXCLUDED.test_status,
+        approval_status=EXCLUDED.approval_status, application_status=EXCLUDED.application_status,
+        summary=EXCLUDED.summary, artifact_content=EXCLUDED.artifact_content, updated_at=now()`,
+    sql`INSERT INTO agent_learning_events(run_date,agent_slug,agent_name,status,detail)
+      VALUES (${date},${slug},${name},${ok ? "completed" : "failed"},${ok ? "Skill draft tersimpan; menunggu pengujian dan persetujuan Owner." : String(error).slice(0,900)})`
+  ]);
   return ok;
 }
 async function runDailyLearning(sql) {
@@ -110,7 +112,7 @@ async function runDailyLearning(sql) {
     return { skipped: true, reason: "daily_run_already_claimed_or_completed", ...existing, runDate: date };
   }
 
-  const version = "AUTO-" + date.replaceAll("-", "") + "-v1";
+  const version = "AUTO-" + date.replaceAll("-", "") + "-v2";
   let completed = 0, failed = 0;
   const concurrency = AGENTS.length;
   for (let offset = 0; offset < AGENTS.length; offset += concurrency) {
@@ -131,7 +133,7 @@ async function runDailyLearning(sql) {
         ].join("\n\n");
         const result = await modelCall(
           "Anda adalah agen spesialis NUSATEK 77 dalam proses pembelajaran terjadwal. Hasil harus jujur, dapat diuji, tidak mengarang bukti, dan tidak mengubah sistem.",
-          prompt, 900
+          prompt, 900, { timeoutMs: 15000, retry: false }
         );
         if (!result || result.trim().length < 180) throw new Error("Artefak belajar terlalu pendek atau kosong.");
         return { agent, result, error: null };
@@ -140,7 +142,12 @@ async function runDailyLearning(sql) {
       }
     }));
     for (const item of outcomes) {
-      const ok = await saveResult(sql, date, item.agent, version, item.result, item.error);
+      // Hasil agen independen: simpan paralel agar tidak menghabiskan jatah waktu fungsi.
+    }
+    const saved = await Promise.all(outcomes.map(item =>
+      saveResult(sql, date, item.agent, version, item.result, item.error)
+    ));
+    for (const ok of saved) {
       if (ok) completed++; else failed++;
     }
     await sql`UPDATE agent_learning_runs SET completed_agents=${completed},failed_agents=${failed},updated_at=now()
