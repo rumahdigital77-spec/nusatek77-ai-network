@@ -48,6 +48,18 @@ async function ensureSchema(sql) {
     UNIQUE(report_date, agent_slug, version)
   )`;
   await sql`CREATE INDEX IF NOT EXISTS agent_skill_reports_date_idx ON agent_skill_reports(report_date DESC, agent_name)`;
+  await sql`CREATE TABLE IF NOT EXISTS agent_learning_runs (
+    run_date date PRIMARY KEY, status text NOT NULL DEFAULT 'pending',
+    total_agents integer NOT NULL DEFAULT 13, completed_agents integer NOT NULL DEFAULT 0,
+    failed_agents integer NOT NULL DEFAULT 0, started_at timestamptz, completed_at timestamptz,
+    error text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await sql`CREATE TABLE IF NOT EXISTS agent_learning_events (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, run_date date NOT NULL,
+    agent_slug text NOT NULL, agent_name text NOT NULL, status text NOT NULL,
+    detail text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS agent_learning_events_date_idx ON agent_learning_events(run_date DESC, created_at DESC)`;
   await sql`CREATE TABLE IF NOT EXISTS agent_skill_approval_audit (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     actor text NOT NULL, action text NOT NULL, report_date date NOT NULL,
@@ -126,7 +138,10 @@ export default async function handler(req, res) {
       COUNT(*) FILTER (WHERE approval_status LIKE 'approved%')::int AS approved,
       COUNT(*) FILTER (WHERE application_status IN ('applied','applied_to_agent_runtime'))::int AS applied
       FROM agent_skill_reports`;
-    return res.status(200).json({ reports, dates: dates.map(x => toDateOnly(x.report_date)), counts, generatedAt: new Date().toISOString() });
+    const learningRuns = await sql`SELECT run_date,status,total_agents,completed_agents,failed_agents,started_at,completed_at,error
+      FROM agent_learning_runs ORDER BY run_date DESC LIMIT 14`;
+    return res.status(200).json({ reports, dates: dates.map(x => toDateOnly(x.report_date)), counts,
+      learningRuns: learningRuns.map(x => ({...x,run_date:toDateOnly(x.run_date)})), generatedAt: new Date().toISOString() });
   } catch (error) {
     console.error("NUSATEK skill reports error", error?.message || "unknown");
     return res.status(500).json({ error: "Gagal memuat Skill Team Report. Periksa koneksi Neon dan log server." });
