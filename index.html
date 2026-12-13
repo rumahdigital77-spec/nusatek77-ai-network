@@ -333,23 +333,21 @@ function directorPanel(){
 
 function historyPanel(){
  if(!directorHistory.length)return C("Riwayat AI Director",'<p class="meta">Belum ada riwayat eksekusi. Setelah Owner menjalankan perintah, laporan tersimpan di Neon dan muncul di sini.</p>');
- var active=directorHistory.filter(function(r){return !r.deleted_at}),trash=directorHistory.filter(function(r){return !!r.deleted_at});
- function row(r,inTrash){
+ var active=directorHistory;
+ function row(r){
   var saved=!!r.saved_at,hasReport=!!r.report;
-  var actions='<button class="btn sm" data-act="load-run" data-id="'+escHtml(r.id)+'">Buka hasil</button> ';
-  if(inTrash) actions+='<button class="btn sm" data-act="restore-run" data-id="'+escHtml(r.id)+'">Pulihkan</button>';
-  else actions+='<button class="btn sm" data-act="save-run" data-id="'+escHtml(r.id)+'">'+(saved?"Lepas simpan":"Simpan")+'</button> <button class="btn sm" data-act="delete-run" data-id="'+escHtml(r.id)+'">Hapus</button> <button class="btn sm" data-act="share-run" data-id="'+escHtml(r.id)+'" '+(!hasReport?'disabled title="Laporan akhir belum tersedia"':'')+'>Kirim</button>';
+  var actions='<button class="btn sm" data-act="load-run" data-id="'+escHtml(r.id)+'">Buka hasil</button> <button class="btn sm" data-act="save-run" data-id="'+escHtml(r.id)+'">'+(saved?"Lepas simpan":"Simpan")+'</button> <button class="btn sm stop" data-act="delete-run" data-id="'+escHtml(r.id)+'">Hapus permanen</button> <button class="btn sm" data-act="share-run" data-id="'+escHtml(r.id)+'" '+(!hasReport?'disabled title="Laporan akhir belum tersedia"':'')+'>Kirim</button>';
   return '<div class="row"><div style="min-width:0"><strong>Run #'+escHtml(r.id)+' · '+escHtml(String(r.instruction||"").slice(0,95))+'</strong><small>'+escHtml(r.status)+' · '+(r.created_at?new Date(r.created_at).toLocaleString("id-ID"):"")+(saved?' · Tersimpan':'')+'</small></div><div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">'+actions+'</div></div>';
  }
  var dates={};active.forEach(function(r){var d=r.created_at?new Date(r.created_at).toLocaleDateString("en-CA",{timeZone:"Asia/Makassar"}):"Tanggal tidak diketahui";(dates[d]||(dates[d]=[])).push(r)});
- var dateFolders=Object.keys(dates).sort().reverse().map(function(d){var label=d==="Tanggal tidak diketahui"?d:new Date(d+"T12:00:00+08:00").toLocaleDateString("id-ID",{timeZone:"Asia/Makassar",weekday:"long",day:"numeric",month:"long",year:"numeric"});return '<details class="date-folder"><summary>📁 '+escHtml(label)+' · '+dates[d].length+' hasil</summary><div class="date-folder-tools"><button class="btn sm stop" data-act="delete-date" data-date="'+escHtml(d)+'" title="Pindahkan semua hasil pada tanggal ini ke Sampah">🗑️ Sampah tanggal ini</button></div>'+dates[d].map(function(r){return row(r,false)}).join("")+'</details>'}).join("");
+ var dateFolders=Object.keys(dates).sort().reverse().map(function(d){var label=d==="Tanggal tidak diketahui"?d:new Date(d+"T12:00:00+08:00").toLocaleDateString("id-ID",{timeZone:"Asia/Makassar",weekday:"long",day:"numeric",month:"long",year:"numeric"});return '<details class="date-folder"><summary>📁 '+escHtml(label)+' · '+dates[d].length+' hasil</summary><div class="date-folder-tools"><button class="btn sm stop" data-act="delete-date" data-date="'+escHtml(d)+'" title="Hapus permanen semua hasil pada tanggal ini">Hapus semua hasil</button></div>'+dates[d].map(function(r){return row(r)}).join("")+'</details>'}).join("");
  var saved=active.filter(function(r){return !!r.saved_at});
- return C("Riwayat AI Director",'<p class="meta">Hasil dikelompokkan berdasarkan tanggal. Simpan untuk memasukkan laporan ke folder Tersimpan; Hapus memindahkan ke folder Sampah.</p><details><summary>📁 Tersimpan · '+saved.length+'</summary>'+(saved.length?saved.map(function(r){return row(r,false)}).join(""):'<p class="meta">Belum ada hasil tersimpan.</p>')+'</details>'+dateFolders+'<details><summary>🗑️ Sampah · '+trash.length+'</summary>'+(trash.length?trash.map(function(r){return row(r,true)}).join(""):'<p class="meta">Folder Sampah kosong.</p>')+'</details>');
+ return C("Riwayat AI Director",'<p class="meta">Hasil dikelompokkan berdasarkan tanggal. Simpan untuk memasukkan laporan ke folder Tersimpan. Hapus akan menghilangkan riwayat secara permanen.</p><details><summary>📁 Tersimpan · '+saved.length+'</summary>'+(saved.length?saved.map(function(r){return row(r)}).join(""):'<p class="meta">Belum ada hasil tersimpan.</p>')+'</details>'+dateFolders);
 }
 async function updateDirectorArchive(action,id){
  await directorRequest(action,{runId:id});
  await loadDirectorHistory();
- toast(action==="save-run"?"Hasil disimpan.":action==="delete-run"?"Hasil dipindahkan ke Sampah.":"Hasil dipulihkan.");
+ toast(action==="save-run"?"Hasil disimpan.":"Hasil dihapus permanen.");
 }
 async function deleteDirectorDate(dateKey){
  var matches=directorHistory.filter(function(r){
@@ -358,15 +356,15 @@ async function deleteDirectorDate(dateKey){
   return key===dateKey;
  });
  if(!matches.length)return toast("Tidak ada hasil aktif pada tanggal ini.");
- if(!confirm("Pindahkan semua "+matches.length+" hasil pada tanggal ini ke folder Sampah?"))return;
+ if(!confirm("Hapus permanen semua "+matches.length+" hasil pada tanggal ini? Tindakan ini tidak dapat dibatalkan."))return;
  var moved=0;
  try{
   for(var i=0;i<matches.length;i++){await directorRequest("delete-run",{runId:matches[i].id});moved++;}
   await loadDirectorHistory();
-  toast(moved+" hasil tanggal tersebut dipindahkan ke Sampah.");
+  toast(moved+" hasil tanggal tersebut dihapus permanen.");
  }catch(e){
   await loadDirectorHistory();
-  toast(moved+" dari "+matches.length+" hasil dipindahkan. Proses terhenti: "+e.message);
+  toast(moved+" dari "+matches.length+" hasil dihapus. Proses terhenti: "+e.message);
  }
 }
 function shareDirectorRun(id){
@@ -522,9 +520,9 @@ if(a==="chip"){cmd=b.dataset.t+". Sertakan ringkasan, risiko, dan rekomendasi.";
 if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");if(commandFileBusy)return toast("Tunggu pembacaan lampiran selesai.");return startDirectorRun(cmd,selectedDocumentIds,commandFileContext)}
 if(a==="load-run")return loadDirectorRun(b.dataset.id);
 if(a==="save-run")return updateDirectorArchive("save-run",b.dataset.id);
-if(a==="delete-run"){if(!confirm("Pindahkan hasil ini ke folder Sampah?"))return;return updateDirectorArchive("delete-run",b.dataset.id)}
+if(a==="delete-run"){if(!confirm("Hapus permanen hasil ini? Tindakan ini tidak dapat dibatalkan."))return;return updateDirectorArchive("delete-run",b.dataset.id)}
 if(a==="delete-date")return deleteDirectorDate(b.dataset.date);
-if(a==="restore-run")return updateDirectorArchive("restore-run",b.dataset.id);
+
 if(a==="share-run")return shareDirectorRun(b.dataset.id);
 if(a==="delete-document")return deleteKnowledgeDocument(b.dataset.id);
 if(a==="resume-director")return resumeDirectorRun();
