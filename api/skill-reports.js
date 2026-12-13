@@ -2,6 +2,19 @@ import { neon } from "@neondatabase/serverless";
 import { authorized, sameOrigin } from "../lib/owner-auth.js";
 
 const SEED_DATE = "2026-12-13";
+// Preview normally never writes. Set SKILL_REPORTS_PREVIEW_WRITE=1 in Vercel Preview to test memory saving there.
+const LIVE = process.env.VERCEL_ENV === "production" || process.env.SKILL_REPORTS_PREVIEW_WRITE === "1";
+function makassarDate() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Makassar", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const v = Object.fromEntries(parts.map(p => [p.type, p.value]));
+  return v.year + "-" + v.month + "-" + v.day;
+}
+async function upsertApplied(sql, row, reportDate) {
+  await sql`INSERT INTO agent_applied_skills(agent_slug,agent_name,skill_name,version,artifact_content,source_report_date,approved_at,updated_at)
+    VALUES (${row.agent_slug},${row.agent_name},${row.skill_name},${row.version},${row.artifact_content},${reportDate},now(),now())
+    ON CONFLICT(agent_slug,version) DO UPDATE SET agent_name=EXCLUDED.agent_name,skill_name=EXCLUDED.skill_name,
+      artifact_content=EXCLUDED.artifact_content,source_report_date=EXCLUDED.source_report_date,approved_at=now(),updated_at=now()`;
+}
 // Must match the 13 specialist slugs exported by api/director.js and api/daily-learning.js.
 const REQUIRED_SKILL_AGENTS = [
   "executive-analyst","researcher","business-analyst","finance","developer",
@@ -107,7 +120,7 @@ export default async function handler(req, res) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   if (!authorized(req)) return res.status(401).json({ error: "Owner authorization required" });
   // Preview is read-only and never writes to a possibly shared Neon database.
-  if (process.env.VERCEL_ENV !== "production") {
+  if (!LIVE) {
     if (req.method === "POST") return res.status(409).json({ error: "Persetujuan hanya dapat dijalankan di Production." });
     if (req.method !== "GET") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "Method not allowed" }); }
     const reports = SEED.map((item, index) => ({
@@ -121,7 +134,7 @@ export default async function handler(req, res) {
     }));
     return res.status(200).json({
       reports, dates: [SEED_DATE],
-      counts: { total: 13, learned: 0, artifacts: 13, operationally_tested: 0, approved: 0, applied: 0 },
+      counts: { total: 13, learned: 0, artifacts: 13, operationally_tested: 0, approved: 0, applied: 0 }, memory: [],
       generatedAt: new Date().toISOString(), preview: true
     });
   }
@@ -148,6 +161,66 @@ export default async function handler(req, res) {
         const reportDate = toDateOnly(removed[0].report_date);
         await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details) VALUES ('owner',${body.action},${reportDate},${removed.length},${JSON.stringify(removed.map(x => ({id:x.id,agent_slug:x.agent_slug,agent_name:x.agent_name,version:x.version,application_status:x.application_status})))}::jsonb)`;
         return res.status(200).json({ success: true, deleted: removed.length, reportDate, message: removed.length === 1 ? "Laporan agen dihapus permanen." : removed.length + " laporan agen dihapus permanen." });
+      }
+      if (body.action === "save_run_to_memory") {
+        if (body.confirm !== "SAVE_RUN_TO_AGENT_MEMORY") return res.status(400).json({ error: "Konfirmasi penyimpanan memori tidak valid." });
+        const runId = String(body.runId || "");
+        if (!/^\d+$/.test(runId)) return res.status(400).json({ error: "runId tidak valid." });
+        const [run] = await sql`SELECT id,instruction,status FROM director_runs WHERE id=${runId}`;
+        if (!run) return res.status(404).json({ error: "Run AI Director tidak ditemukan." });
+        const steps = await sql`SELECT s.agent_slug,a.name AS agent_name,s.result FROM director_run_steps s
+          JOIN agent_registry a ON a.slug=s.agent_slug
+          WHERE s.run_id=${runId} AND s.status='completed' AND COALESCE(s.result,'')<>'' ORDER BY s.id`;
+        const usable = steps.filter(x => REQUIRED_SKILL_AGENTS.includes(x.agent_slug));
+        if (!usable.length) return res.status(409).json({ error: "Run ini belum memiliki hasil agen yang selesai untuk disimpan." });
+        const date = makassarDate();
+        const version = "RUN" + runId + "-v1";
+        const saved = [];
+        for (const step of usable) {
+          const agentName = step.agent_name || step.agent_slug;
+          const skillName = agentName + " — Pembelajaran Run #" + runId;
+          const content = ("Sumber: hasil kerja agen pada AI Director Run #" + runId + ". Instruksi Owner: " + String(run.instruction || "").slice(0, 400) +
+            "\n\nHasil agen (disimpan atas persetujuan Owner sebagai bahan rujukan, bukan data terverifikasi):\n" + String(step.result)).slice(0, 5000);
+          const summary = String(step.result).replace(/\s+/g, " ").slice(0, 900);
+          const updated = await sql`UPDATE agent_skill_reports SET skill_name=${skillName},learning_status='completed',artifact_status='created',
+            storage_status='stored_as_draft',test_status='not_tested',approval_status='approved_by_owner',application_status='applied_to_agent_runtime',
+            summary=${summary},artifact_content=${content},updated_at=now()
+            WHERE agent_slug=${step.agent_slug} AND version=${version} RETURNING id`;
+          if (!updated.length) {
+            await sql`INSERT INTO agent_skill_reports(report_date,agent_slug,agent_name,skill_name,version,learning_status,artifact_status,storage_status,test_status,approval_status,application_status,summary,artifact_content,sources)
+              VALUES (${date},${step.agent_slug},${agentName},${skillName},${version},'completed','created','stored_as_draft','not_tested','approved_by_owner','applied_to_agent_runtime',${summary},${content},'[]'::jsonb)`;
+          }
+          await upsertApplied(sql, { agent_slug: step.agent_slug, agent_name: agentName, skill_name: skillName, version, artifact_content: content }, date);
+          saved.push({ agent_slug: step.agent_slug, version });
+        }
+        await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details) VALUES ('owner','save_run_to_memory',${date},${saved.length},${JSON.stringify(saved)}::jsonb)`;
+        return res.status(200).json({ success: true, saved: saved.length, version, message: saved.length + " agen: hasil Run #" + runId + " disimpan ke memori masing-masing dan dipakai pada tugas AI Director berikutnya." });
+      }
+      if (body.action === "approve_apply_skill") {
+        if (body.confirm !== "APPROVE_ONE_SKILL") return res.status(400).json({ error: "Konfirmasi persetujuan tidak valid." });
+        const id = String(body.id || "");
+        if (!/^\d+$/.test(id)) return res.status(400).json({ error: "ID laporan tidak valid." });
+        const [row] = await sql`SELECT id,report_date,agent_slug,agent_name,skill_name,version,artifact_content,learning_status,artifact_status,storage_status
+          FROM agent_skill_reports WHERE id=${id}`;
+        if (!row) return res.status(404).json({ error: "Laporan tidak ditemukan." });
+        if (row.learning_status !== "completed" || row.artifact_status !== "created" || !String(row.artifact_content || "").trim()) {
+          return res.status(409).json({ error: "Artefak belum lengkap, tidak dapat diterapkan." });
+        }
+        const reportDate = toDateOnly(row.report_date);
+        await sql`UPDATE agent_skill_reports SET approval_status='approved_by_owner',application_status='applied_to_agent_runtime',updated_at=now() WHERE id=${id}`;
+        await upsertApplied(sql, row, reportDate);
+        await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details) VALUES ('owner','approve_apply_skill',${reportDate},1,${JSON.stringify([{id:row.id,agent_slug:row.agent_slug,version:row.version}])}::jsonb)`;
+        return res.status(200).json({ success: true, message: "Skill " + row.agent_name + " disimpan ke memori agen." });
+      }
+      if (body.action === "revoke_memory") {
+        if (body.confirm !== "REVOKE_AGENT_MEMORY") return res.status(400).json({ error: "Konfirmasi pencabutan tidak valid." });
+        const id = String(body.id || "");
+        if (!/^\d+$/.test(id)) return res.status(400).json({ error: "ID memori tidak valid." });
+        const removed = await sql`DELETE FROM agent_applied_skills WHERE id=${id} RETURNING agent_slug,version,skill_name`;
+        if (!removed.length) return res.status(404).json({ error: "Memori tidak ditemukan atau sudah dicabut." });
+        await sql`UPDATE agent_skill_reports SET approval_status='revoked_by_owner',application_status='not_applied',updated_at=now() WHERE agent_slug=${removed[0].agent_slug} AND version=${removed[0].version}`;
+        await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details) VALUES ('owner','revoke_memory',${makassarDate()},1,${JSON.stringify(removed)}::jsonb)`;
+        return res.status(200).json({ success: true, message: "Memori dicabut dari agen. Arsip laporan tetap ada." });
       }
       if (body.action !== "approve_apply_skill_pack" || body.confirm !== "APPROVE_ALL_SKILLS") {
         return res.status(400).json({ error: "Konfirmasi persetujuan tidak valid." });
@@ -202,7 +275,9 @@ export default async function handler(req, res) {
       FROM agent_skill_reports`;
     const learningRuns = await sql`SELECT run_date,status,total_agents,completed_agents,failed_agents,started_at,completed_at,error
       FROM agent_learning_runs ORDER BY run_date DESC LIMIT 14`;
-    return res.status(200).json({ reports, dates: dates.map(x => toDateOnly(x.report_date)), counts,
+    const memory = await sql`SELECT id,agent_slug,agent_name,skill_name,version,approved_at,char_length(artifact_content)::int AS chars
+      FROM agent_applied_skills ORDER BY agent_name ASC, approved_at DESC LIMIT 300`;
+    return res.status(200).json({ reports, memory, dates: dates.map(x => toDateOnly(x.report_date)), counts,
       learningRuns: learningRuns.map(x => ({...x,run_date:toDateOnly(x.run_date)})), generatedAt: new Date().toISOString() });
   } catch (error) {
     console.error("NUSATEK skill reports error", error?.message || "unknown");

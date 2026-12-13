@@ -38,3 +38,9 @@ Permintaan Owner: hapus menu yang dinilai kurang baik.
 - Menambahkan workflow GitHub Actions setiap 5 menit dan dokumentasi konfigurasi Meta/Vercel/GitHub.
 - Menyelaraskan registry dan daftar penugasan menjadi 13 spesialis: Executive Analyst, Researcher, Business Analyst, Finance, Developer, Marketing, Sales, Operations, HR, Legal, Customer Service, Data Analyst, Android App Builder. AI Director menjadi koordinator terpisah.
 - Peran legacy Data Manager, Auditor, Security dinonaktifkan dari registry aktif tanpa menghapus riwayat tugasnya.
+
+## Revisi D — Memori per agen dari hasil run (13 Desember 2026)
+- `api/skill-reports.js`: aksi baru `save_run_to_memory` (simpan hasil tiap agen pada satu run ke memori agen itu), `approve_apply_skill` (aktifkan satu draf skill), `revoke_memory` (cabut memori). GET kini mengembalikan daftar `memory`. Semua aksi tercatat di `agent_skill_approval_audit`.
+- `api/director.js`: memori agen yang dikirim ke model kini diurutkan terbaru lebih dulu (maks. 6 per agen) agar pemotongan 12.000 karakter tidak membuang memori terbaru.
+- `index.html`: tombol "Simpan hasil ke memori agen" pada panel run dan riwayat; tombol per skill dan kartu "Memori aktif per agen" (dengan tombol Cabut) di Skill Team Report.
+- Env opsional `SKILL_REPORTS_PREVIEW_WRITE=1` mengizinkan penulisan memori di Preview untuk pengujian.
