@@ -37,7 +37,7 @@ function providerError(name, response, data) {
   const detail = data?.error?.message || data?.message || "provider tidak tersedia";
   return new Error(name + " HTTP " + response.status + ": " + String(detail).slice(0, 220));
 }
-async function requestOpenAICompatible({ name, url, apiKey, model, system, prompt, maxTokens, extraHeaders = {}, retry = false }) {
+async function requestOpenAICompatible({ name, url, apiKey, model, system, prompt, maxTokens, extraHeaders = {}, retry = false, timeoutMs = 20000 }) {
   const response = await fetch(url, {
     method: "POST",
     headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", ...extraHeaders },
@@ -51,7 +51,7 @@ async function requestOpenAICompatible({ name, url, apiKey, model, system, promp
       max_tokens: outputLimit(maxTokens, retry),
       stream: false
     }),
-    signal: AbortSignal.timeout(20000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw providerError(name, response, data);
@@ -65,7 +65,7 @@ async function requestOpenAICompatible({ name, url, apiKey, model, system, promp
   }
   return answer;
 }
-async function requestGemini({ apiKey, system, prompt, maxTokens, retry = false }) {
+async function requestGemini({ apiKey, system, prompt, maxTokens, retry = false, timeoutMs = 20000 }) {
   const model = String(process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
   const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
   const response = await fetch(url, {
@@ -76,7 +76,7 @@ async function requestGemini({ apiKey, system, prompt, maxTokens, retry = false 
       contents: [{ role: "user", parts: [{ text: retry ? prompt + "\n\nBerikan jawaban teks akhir secara langsung dan lengkap." : prompt }] }],
       generationConfig: { maxOutputTokens: outputLimit(maxTokens, retry) }
     }),
-    signal: AbortSignal.timeout(20000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw providerError("Gemini", response, data);
@@ -93,19 +93,21 @@ function retryableProviderError(error) {
   if (/HTTP 429|HTTP 400|HTTP 401|HTTP 403|HTTP 404|HTTP 422/.test(message)) return false;
   return /tidak menghasilkan teks akhir|finish_reason=length|finishReason=(MAX_TOKENS|SAFETY)|HTTP 5\d\d|fetch failed|network|timeout|aborted/i.test(message);
 }
-export async function modelCall(system, prompt, maxTokens = 700) {
+export async function modelCall(system, prompt, maxTokens = 700, options = {}) {
+  const timeoutMs = Math.max(5000, Math.min(Number(options.timeoutMs) || 20000, 20000));
+  const allowRetry = options.retry !== false;
   const providers = [];
   if (process.env.GROQ_API_KEY) providers.push({
     name: "Groq Free",
-    call: retry => requestOpenAICompatible({ name: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", apiKey: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "openai/gpt-oss-20b", system, prompt, maxTokens, retry })
+    call: retry => requestOpenAICompatible({ name: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", apiKey: process.env.GROQ_API_KEY, model: process.env.GROQ_MODEL || "openai/gpt-oss-20b", system, prompt, maxTokens, retry, timeoutMs })
   });
   if (process.env.GEMINI_API_KEY) providers.push({
     name: "Google Gemini Free",
-    call: retry => requestGemini({ apiKey: process.env.GEMINI_API_KEY, system, prompt, maxTokens, retry })
+    call: retry => requestGemini({ apiKey: process.env.GEMINI_API_KEY, system, prompt, maxTokens, retry, timeoutMs })
   });
   if (process.env.OPENROUTER_API_KEY) providers.push({
     name: "OpenRouter Free",
-    call: retry => requestOpenAICompatible({ name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", apiKey: process.env.OPENROUTER_API_KEY, model: process.env.OPENROUTER_MODEL || "openrouter/free", system, prompt, maxTokens, retry, extraHeaders: { "HTTP-Referer": "https://nusatek77.vercel.app", "X-Title": "NUSATEK 77 AI Command Center" } })
+    call: retry => requestOpenAICompatible({ name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", apiKey: process.env.OPENROUTER_API_KEY, model: process.env.OPENROUTER_MODEL || "openrouter/free", system, prompt, maxTokens, retry, extraHeaders: { "HTTP-Referer": "https://nusatek77.vercel.app", "X-Title": "NUSATEK 77 AI Command Center" }, timeoutMs })
   });
   if (!providers.length) {
     const e = new Error("Belum ada API key AI. Tambahkan minimal satu dari GROQ_API_KEY, GEMINI_API_KEY, atau OPENROUTER_API_KEY di Vercel Environment Variables.");
@@ -118,7 +120,7 @@ export async function modelCall(system, prompt, maxTokens = 700) {
       try {
         answer = await provider.call(false);
       } catch (firstError) {
-        if (!retryableProviderError(firstError)) throw firstError;
+        if (!allowRetry || !retryableProviderError(firstError)) throw firstError;
         console.warn("[NUSATEK AI] Percobaan ulang:", provider.name, String(firstError?.message || "").slice(0, 180));
         answer = await provider.call(true);
       }
