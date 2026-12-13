@@ -188,6 +188,22 @@ async function ensureSchema(sql) {
     created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
   )`;
   await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS source_context text NOT NULL DEFAULT ''`;
+  // Ensure the report archive exists before backfilling approved skills.
+  await sql`CREATE TABLE IF NOT EXISTS agent_skill_reports (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    report_date date NOT NULL, agent_slug text NOT NULL, agent_name text NOT NULL,
+    skill_name text NOT NULL, version text NOT NULL,
+    learning_status text NOT NULL DEFAULT 'not_started',
+    artifact_status text NOT NULL DEFAULT 'not_created',
+    storage_status text NOT NULL DEFAULT 'not_stored',
+    test_status text NOT NULL DEFAULT 'not_tested',
+    approval_status text NOT NULL DEFAULT 'not_required',
+    application_status text NOT NULL DEFAULT 'not_applied',
+    summary text NOT NULL DEFAULT '', artifact_content text NOT NULL DEFAULT '',
+    sources jsonb NOT NULL DEFAULT '[]'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(report_date,agent_slug,version)
+  )`;
   await sql`CREATE TABLE IF NOT EXISTS agent_applied_skills (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, agent_slug text NOT NULL, agent_name text NOT NULL,
     skill_name text NOT NULL, version text NOT NULL, artifact_content text NOT NULL DEFAULT '',
@@ -213,6 +229,7 @@ async function ensureSchema(sql) {
     updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE(run_id,agent_slug)
   )`;
   await sql`CREATE INDEX IF NOT EXISTS director_run_steps_queue_idx ON director_run_steps(run_id,status,id)`;
+  await sql`ALTER TABLE director_run_steps ADD COLUMN IF NOT EXISTS attempt_count integer NOT NULL DEFAULT 0`;
   await sql`CREATE TABLE IF NOT EXISTS agent_messages (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     run_id bigint NOT NULL REFERENCES director_runs(id),
@@ -300,9 +317,9 @@ async function processRun(sql,id) {
       SELECT id FROM director_run_steps WHERE run_id=${String(id)} AND status='queued'
       ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1
     )
-    UPDATE director_run_steps s SET status='running',updated_at=now()
+    UPDATE director_run_steps s SET status='running',attempt_count=s.attempt_count+1,updated_at=now()
     FROM candidate c WHERE s.id=c.id AND s.status='queued'
-    RETURNING s.id,s.agent_slug,s.instruction
+    RETURNING s.id,s.agent_slug,s.instruction,s.attempt_count
   `;
   if (step) {
     const agent=AGENT_MAP.get(step.agent_slug);
@@ -331,10 +348,12 @@ async function processRun(sql,id) {
       await sql`INSERT INTO agent_audit_events(actor,action,detail)
         VALUES (${step.agent_slug},'director-agent-completed',${"Agen menyelesaikan tugas pada run #"+id})`;
     } catch (e) {
-      await sql`UPDATE director_run_steps SET status='failed',error=${String(e?.message||"Agent failed").slice(0,500)},updated_at=now() WHERE id=${String(step.id)}`;
-      await sql`UPDATE director_runs SET status='failed',error=${String(e?.message||"Agent failed").slice(0,500)},source_context='',updated_at=now() WHERE id=${String(id)}`;
+      const failure = String(e?.message || "Agent failed").slice(0,500);
+      const transient = /HTTP (?:408|425|429|5\\d\\d)|timeout|timed out|fetch failed|network|temporar|overloaded|rate.?limit|quota/i.test(failure);
+      const retryable = transient && Number(step.attempt_count || 0) < 2 && !(await isStopped(sql));
+      await sql`UPDATE director_run_steps SET status=${retryable ? "queued" : "failed"},error=${failure},updated_at=now() WHERE id=${String(step.id)} AND status='running'`;
       await sql`INSERT INTO agent_audit_events(actor,action,detail)
-        VALUES (${step.agent_slug},'director-agent-failed',${"Agen gagal pada run #"+id})`;
+        VALUES (${step.agent_slug},${retryable ? 'director-agent-retry-queued' : 'director-agent-failed'},${"Agen "+(retryable ? "akan dicoba ulang" : "gagal setelah percobaan yang diizinkan")+" pada run #"+id+": "+failure.slice(0,180)})`;
     }
     return loadRun(sql,id);
   }
@@ -344,7 +363,16 @@ async function processRun(sql,id) {
     FROM director_run_steps WHERE run_id=${String(id)}`;
   if ((counts?.queued||0)>0 || (counts?.running||0)>0) return loadRun(sql,id);
   if ((counts?.failed||0)>0) {
-    await sql`UPDATE director_runs SET status='failed',error='Satu atau lebih agen gagal.',source_context='',updated_at=now() WHERE id=${String(id)} AND status='running'`;
+    const partial = await sql`SELECT a.name AS agent_name,s.agent_slug,s.status,s.result,s.error
+      FROM director_run_steps s LEFT JOIN agent_registry a ON a.slug=s.agent_slug
+      WHERE s.run_id=${String(id)} ORDER BY s.id`;
+    const sections = partial.map(x => x.status==='completed'
+      ? "## "+(x.agent_name||x.agent_slug)+"\\n"+(x.result||"Hasil kosong.")
+      : "## "+(x.agent_name||x.agent_slug)+" — GAGAL\\n"+(x.error||"Tidak ada hasil yang tersimpan."));
+    const report = "LAPORAN PARSIAL — satu atau lebih agen tidak berhasil setelah percobaan ulang yang diizinkan.\\n\\nInstruksi Owner: "+run.instruction+"\\n\\n"+sections.join("\\n\\n")+"\\n\\nStatus: sebagian hasil tersedia. Agen gagal harus diperiksa dan dijalankan ulang setelah penyebabnya diperbaiki.";
+    await sql`UPDATE director_runs SET status='failed',report=${report},error='Satu atau lebih agen gagal; laporan parsial disimpan.',updated_at=now() WHERE id=${String(id)} AND status='running'`;
+    await sql`INSERT INTO agent_audit_events(actor,action,detail)
+      VALUES ('ai-director','director-run-partial',${"Laporan parsial run #"+id+" disimpan; konteks dan riwayat dipertahankan."})`;
     return loadRun(sql,id);
   }
   const [finalizer]=await sql`UPDATE director_runs SET status='synthesizing',updated_at=now()
