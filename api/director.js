@@ -456,7 +456,7 @@ export default async function handler(req,res) {
   } catch (e) {
     const status=Number(e?.statusCode)||500;
     console.error("NUSATEK AI Director error",e?.message||"unknown");
-    const safe=[401,403,429,503].includes(status)?e.message:"AI Director gagal memproses tugas. Periksa status dan log server.";
+    const safe=[400,401,403,409,423,429,503].includes(status)?e.message:"AI Director gagal memproses tugas. Periksa status dan log server.";
     return res.status(status).json({error:safe});
   }
 }
