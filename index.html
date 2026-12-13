@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="NUSATEK 77">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <style>
-:root{color-scheme:light;--bg:#EEF4F8;--panel:#fff;--ink:#0E2233;--mute:#5B6F7E;--line:rgba(14,34,51,.1);--inp:#F1F6FA;--pi:#fff;--warn:#8A5200;--wb:rgba(245,158,11,.17);--bad:#D6343A;--bb:rgba(229,72,77,.12);--ok:#0B8A5E;--ob:rgba(11,138,94,.13);--sh:0 1px 2px rgba(14,34,51,.05),0 10px 26px -12px rgba(14,34,51,.18);--hd:rgba(255,255,255,.92);--acc:#0E8FA0;--acc2:#5CD3DC;--acct:rgba(14,143,160,.14);--acxl:#0B7889;--acxd:#5CD3DC;--btn:linear-gradient(135deg,#0F5C7A,#13A0A8);--btns:rgba(15,92,122,.45);--hero:linear-gradient(135deg,#0B2545 0%,#0F5C7A 55%,#13A0A8 100%);--heros:rgba(15,92,122,.5);--dots:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Ccircle cx='3' cy='3' r='1.6' fill='white' fill-opacity='.14'/%3E%3C/svg%3E");box-sizing:border-box}
+:root{color-scheme:light;--bg:#EEF4F8;--panel:#fff;--ink:#0E2233;--mute:#5B6F7E;--line:rgba(14,34,51,.1);--inp:#F1F6FA;--pi:#fff;--warn:#8A5200;--wb:rgba(245,158,11,.17);--bad:#D6343A;--bb:rgba(229,72,77,.12);--ok:#0B8A5E;--ob:rgba(11,138,94,.13);--sh:0 1px 2px rgba(14,34,51,.05),0 10px 26px -12px rgba(14,34,51,.18);--hd:rgba(255,255,255,.92);--acc:#0E8FA0;--acc2:#5CD3DC;--acct:rgba(14,143,160,.14);--acxl:#0B7889;--acxd:#5CD3DC;--btn:linear-gradient(135deg,#0F5C7A,#13A0A8);--btns:rgba(15,92,122,.45);--hero:linear-gradient(135deg,#0B2545 0%,#0F5C7A 55%,#13A0A8 100%);--heros:rgba(15,92,122,.5);--w:720px;--dots:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Ccircle cx='3' cy='3' r='1.6' fill='white' fill-opacity='.14'/%3E%3C/svg%3E");box-sizing:border-box}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#08121B;--panel:#0F1E2B;--ink:#E6F0F7;--mute:#8CA4B5;--line:rgba(255,255,255,.1);--inp:#0B1822;--warn:#FBC35E;--wb:rgba(245,158,11,.18);--bad:#FF7A80;--bb:rgba(229,72,77,.18);--ok:#4ADE9F;--ob:rgba(74,222,159,.14);--sh:0 1px 2px rgba(0,0,0,.35),0 12px 28px -14px rgba(0,0,0,.7);--hd:rgba(15,30,43,.92)}:root:not([data-theme="light"]) body{--acx:var(--acxd)}}
 :root[data-theme="dark"]{color-scheme:dark;--bg:#08121B;--panel:#0F1E2B;--ink:#E6F0F7;--mute:#8CA4B5;--line:rgba(255,255,255,.1);--inp:#0B1822;--warn:#FBC35E;--wb:rgba(245,158,11,.18);--bad:#FF7A80;--bb:rgba(229,72,77,.18);--ok:#4ADE9F;--ob:rgba(74,222,159,.14);--sh:0 1px 2px rgba(0,0,0,.35),0 12px 28px -14px rgba(0,0,0,.7);--hd:rgba(15,30,43,.92)}:root[data-theme="dark"] body{--acx:var(--acxd)}
 body{--acx:var(--acxl);--pri:var(--acx);--pri2:var(--acct)}
@@ -32,8 +32,8 @@ body[data-tab=bp]{--acc:#F59E0B;--acc2:#FCD34D;--acct:rgba(245,158,11,.14);--acx
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 button,textarea,input,select{font:inherit;color:inherit}
-.app{display:grid;grid-template-columns:272px 1fr;min-height:100vh}
-aside{background:var(--dots),linear-gradient(165deg,#0B2545 0%,#0F5C7A 62%,#13A0A8 130%);color:rgba(255,255,255,.88);padding:20px 14px;position:sticky;top:0;height:100vh;overflow:auto;border-radius:0 28px 28px 0;box-shadow:0 14px 30px -16px rgba(11,37,69,.7)}
+.app{display:grid;grid-template-columns:1fr;min-height:100vh}
+aside{background:var(--dots),var(--hero);color:rgba(255,255,255,.88);position:relative;padding:calc(env(safe-area-inset-top,0px) + 16px) max(18px,calc((100% - var(--w))/2 + 18px)) 26px;border-radius:0 0 30px 30px;box-shadow:0 14px 30px -16px rgba(11,37,69,.7)}
 .brand{display:flex;gap:12px;align-items:center;padding:2px 6px 14px;color:#fff;font-weight:800;font-size:1.05rem;line-height:1.15;letter-spacing:-.01em}
 .logo{width:48px;height:48px;border-radius:16px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.3);color:#fff;display:grid;place-items:center;font-weight:800;font-size:.95rem;flex:none}
 .brand small{display:block;font-weight:500;font-size:.72rem;color:rgba(255,255,255,.8)}
@@ -114,11 +114,9 @@ pre{background:var(--inp);border-radius:16px;padding:13px;overflow:auto;font-siz
 #toasts{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:grid;gap:8px;z-index:20}
 .toast{background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:16px;font-weight:700;box-shadow:0 12px 28px -10px rgba(0,0,0,.4)}
 .note{font-size:.76rem;color:var(--mute);margin-top:16px}.release-footer{margin-top:8px;padding:10px 0;border-top:1px solid var(--line);color:var(--mute);font-size:.72rem;display:flex;gap:8px;flex-wrap:wrap;align-items:center}.release-footer b{color:var(--ink)}
-@media (max-width:960px){
 .app{grid-template-columns:1fr}
-aside{position:relative;height:auto;overflow:visible;border-radius:0 0 30px 30px;padding:calc(env(safe-area-inset-top,0px) + 16px) 18px 24px}
 .brand{padding:0}.ng{display:none}
-nav{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:6;max-width:616px;margin:0 auto;background:var(--hd);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:28px;box-shadow:0 16px 36px -10px rgba(14,34,51,.35);display:flex;padding:6px;gap:2px;overflow-x:auto;scrollbar-width:none}
+nav{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:6;max-width:calc(var(--w) - 24px);margin:0 auto;background:var(--hd);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:28px;box-shadow:0 16px 36px -10px rgba(14,34,51,.35);display:flex;padding:6px;gap:2px;overflow-x:auto;scrollbar-width:none}
 nav::-webkit-scrollbar{display:none}
 nav button{flex:0 0 auto;width:auto;min-width:74px;flex-direction:column;justify-content:center;gap:3px;padding:9px 8px 8px;border-radius:22px;color:var(--mute);font-size:.64rem;font-weight:600;white-space:nowrap;text-align:center}
 nav button:hover{background:none}
@@ -126,9 +124,9 @@ nav button .ic{width:22px;height:22px;padding:0;background:none;color:inherit;bo
 nav button[aria-current="page"]{background:none;color:var(--k,var(--acc));font-weight:800}
 nav button[aria-current="page"] .ic{background:none;box-shadow:none}
 nav .n{position:absolute;top:4px;right:14px;margin:0;padding:0 6px;font-size:.62rem}
-main{padding:18px 14px 120px}
+main{width:100%;max-width:var(--w);margin:0 auto;padding:20px 16px 120px}
 #toasts{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
-.g4{grid-template-columns:1fr 1fr}.g3,.kb{grid-template-columns:1fr 1fr}.g2,.g21{grid-template-columns:1fr}.bars div{grid-template-columns:110px 1fr 40px}}
+.g4{grid-template-columns:1fr 1fr}.g3,.kb{grid-template-columns:1fr 1fr}.g2,.g21{grid-template-columns:1fr}.bars div{grid-template-columns:110px 1fr 40px}
 @media (max-width:560px){.g4,.g3,.kb{grid-template-columns:1fr}}
 </style>
 </head>
