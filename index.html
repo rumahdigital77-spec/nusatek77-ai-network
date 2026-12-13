@@ -121,7 +121,7 @@ var PB=function(v,c){return '<div class="pb"><i style="width:'+v+'%;'+(c?'backgr
 var spark=function(a,c){var m=Math.max.apply(0,a),n=Math.min.apply(0,a),p=a.map(function(v,i){return (i*100/(a.length-1)).toFixed(1)+','+(26-(v-n)/((m-n)||1)*22).toFixed(1)}).join(' ');return '<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+p+'" fill="none" stroke="'+c+'" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>'};
 var donut=function(parts,mid,sub){var o=0,s='';parts.forEach(function(p){var l=p[1]/parts.reduce(function(a,b){return a+b[1]},0)*251.3;s+='<circle cx="50" cy="50" r="40" fill="none" stroke="'+p[2]+'" stroke-width="13" stroke-dasharray="'+l+' 251.3" stroke-dashoffset="'+(-o)+'" transform="rotate(-90 50 50)"/>';o+=l});return '<svg viewBox="0 0 100 100" width="130" height="130" role="img" aria-label="'+mid+'"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--line)" stroke-width="13"/>'+s+'<text x="50" y="49" text-anchor="middle" style="font-size:15px;font-weight:800;fill:var(--ink)">'+mid+'</text><text x="50" y="62" text-anchor="middle" style="font-size:7px;fill:var(--mute)">'+sub+'</text></svg>'};
 var MC={"Groq GPT-OSS 20B":"#4b7bec"};
-var stopped=false,ownerConnected=false,bud=10,sent=false,docQ="",directorRun=null,directorBusy=false,directorHistory=[],agentHealth=null,agentHealthBusy=false,knowledgeDocuments=[],selectedDocumentIds=[],knowledgeBusy=false,knowledgeMessage="",skillReports=[],skillReportBusy=false,skillReportError="",skillReportPreview=false;
+var stopped=false,ownerConnected=false,bud=10,sent=false,docQ="",directorRun=null,directorBusy=false,directorHistory=[],agentHealth=null,agentHealthBusy=false,knowledgeDocuments=[],selectedDocumentIds=[],knowledgeBusy=false,knowledgeMessage="",skillReports=[],skillLearningRuns=[],skillReportBusy=false,skillReportError="",skillReportPreview=false;
 var cmd="";
 var pendingCmd=sessionStorage.getItem("nusatek_pending_instruction");if(pendingCmd){cmd=pendingCmd;sessionStorage.removeItem("nusatek_pending_instruction");}
 var AG=[
@@ -199,6 +199,9 @@ function skillStatus(label,value){
 }
 function renderSkillTeamReport(){
  var rows=skillReports||[];
+ var latestDate=rows.length?String(rows[0].report_date).slice(0,10):"";
+ var latestRows=rows.filter(function(x){return String(x.report_date).slice(0,10)===latestDate});
+ var latestApplied=latestRows.filter(function(x){return x.application_status==="applied"||x.application_status==="applied_to_agent_runtime"}).length;
  var learned=rows.filter(function(x){return x.learning_status==="completed"}).length;
  var artifacts=rows.filter(function(x){return x.artifact_status==="created"}).length;
  var operational=rows.filter(function(x){return ["passed","failed"].includes(x.test_status)}).length;
@@ -208,10 +211,12 @@ function renderSkillTeamReport(){
   var src=Array.isArray(x.sources)?x.sources:[];
   return '<details class="card" style="margin:10px 0"><summary>'+String(i+1).padStart(2,"0")+' · '+escHtml(x.agent_name)+' — '+escHtml(x.skill_name)+' <span class="tag">'+escHtml(x.version)+'</span></summary><p class="meta">Tanggal laporan: '+new Date(x.report_date).toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})+'</p><p>'+escHtml(x.summary)+'</p>'+skillStatus("Pembelajaran",x.learning_status)+skillStatus("Artefak skill",x.artifact_status)+skillStatus("Penyimpanan",x.storage_status)+skillStatus("Pengujian",x.test_status)+skillStatus("Persetujuan",x.approval_status)+skillStatus("Penerapan",x.application_status)+'<div class="kc"><strong>Isi artefak / panduan kerja</strong><p class="meta" style="white-space:pre-wrap">'+escHtml(x.artifact_content)+'</p></div>'+(src.length?'<p class="meta">Sumber rujukan: '+src.map(function(u){return '<a href="'+escHtml(u)+'" target="_blank" rel="noopener noreferrer">'+escHtml(u)+'</a>'}).join(' · ')+'</p>':'')+'</details>';
  }).join(""):'<p class="meta">Belum ada laporan Skill Team tersimpan.</p>';
- return (skillReportPreview?'<div class="msg c">Mode Preview: data contoh laporan ditampilkan tanpa menulis ke database. Penyimpanan permanen di Neon baru berjalan setelah versi produksi disetujui.</div>':"")+'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button class="btn pri" data-act="refresh-skill-reports" '+(skillReportBusy?'disabled':'')+'> '+(skillReportBusy?'Memuat...':'Perbarui laporan')+'</button><button class="btn pri" data-act="approve-apply-skills" '+(skillReportBusy||skillReportPreview||rows.length!==13||applied===13?'disabled':'')+'>Setujui & Terapkan 13 Skill ke Agen</button><span class="meta">Sumber: Neon PostgreSQL · akses Owner</span></div>'+(skillReportError?'<div class="msg c">'+escHtml(skillReportError)+'</div>':'')+
+ return (skillReportPreview?'<div class="msg c">Mode Preview: data contoh laporan ditampilkan tanpa menulis ke database. Penyimpanan permanen di Neon baru berjalan setelah versi produksi disetujui.</div>':"")+'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button class="btn pri" data-act="refresh-skill-reports" '+(skillReportBusy?'disabled':'')+'> '+(skillReportBusy?'Memuat...':'Perbarui laporan')+'</button><button class="btn pri" data-act="approve-apply-skills" '+(skillReportBusy||skillReportPreview||latestRows.length!==13||latestApplied===13?'disabled':'')+'>Setujui & Terapkan 13 Skill Terbaru</button><span class="meta">Sumber: Neon PostgreSQL · akses Owner</span></div>'+(skillReportError?'<div class="msg c">'+escHtml(skillReportError)+'</div>':'')+
  C("Persetujuan & penerapan skill",'<p class="meta">Tombol ini menyetujui 13 panduan skill dan mengaktifkannya sebagai konteks kerja agen pada tugas AI Director berikutnya. Tidak mengubah kode aplikasi, konfigurasi, atau data bisnis. Uji operasional tetap perlu dilakukan bertahap.</p>')+ G("g4",[[ "Pembelajaran selesai",learned+"/"+rows.length],[ "Artefak dibuat",artifacts+"/"+rows.length],[ "Sudah diuji operasional",operational+"/"+rows.length],[ "Disetujui / diterapkan",approved+" / "+applied]].map(function(x){return C("",'<div class="kpi"><small>'+x[0]+'</small><b>'+x[1]+'</b></div>')}))+
- C("Ringkasan siklus",'<p class="meta">Laporan awal 12 Desember 2026. Dua belas artefak awal dan satu skill Android App Builder ditambahkan. Pengujian yang tercatat baru desk review; belum ada uji operasional pada sistem/data NUSATEK.</p><div class="msg c">Penting: “Pembelajaran selesai” dan “Artefak dibuat” bukan berarti agen sedang aktif bekerja. Runtime tetap sequential on-demand, bukan 13 worker independen. Tidak ada perubahan produksi yang diterapkan.</div>')+
- C("Laporan per agen",body);
+ var learningLog=(skillLearningRuns||[]).length?skillLearningRuns.map(function(x){
+  return '<div class="row"><div><strong>'+new Date(x.run_date+"T00:00:00").toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})+'</strong><small>'+Number(x.completed_agents||0)+'/'+Number(x.total_agents||13)+' selesai · '+Number(x.failed_agents||0)+' gagal'+(x.error?' · '+escHtml(x.error):'')+'</small></div>'+tg(escHtml(x.status),x.status==="failed"||x.status==="partial"?"b":x.status==="running"?"w":"")+'</div>';
+ }).join(""):'<p class="meta">Belum ada catatan eksekusi terjadwal. Log pertama dibuat setelah jadwal berjalan.</p>';
+ C("Otomasi pembelajaran harian",'<p class="meta">Jadwal: setiap hari pukul 02.00 WITA. Semua 13 peran agen membuat draft peningkatan skill melalui provider AI gratis yang tersedia. Log di bawah berasal dari eksekusi server, bukan status perkiraan.</p>'+learningLog)+ C("Laporan per agen",body);
 }
 
 async function approveApplySkills(){
@@ -235,7 +240,7 @@ async function refreshSkillReports(){
   var r=await fetch("/api/skill-reports",{credentials:"same-origin",cache:"no-store"});
   var d=await r.json().catch(function(){return {error:"Respons server tidak valid"}});
   if(!r.ok)throw new Error(d.error||("HTTP "+r.status));
-  skillReports=d.reports||[];skillReportPreview=!!d.preview;
+  skillReports=d.reports||[];skillLearningRuns=d.learningRuns||[];skillReportPreview=!!d.preview;
  }catch(e){skillReportError=e.message}
  finally{skillReportBusy=false;if(cur==="skillrep")draw()}
 }
