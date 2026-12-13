@@ -354,11 +354,20 @@ async function processRun(sql,id) {
     const results=await sql`SELECT a.name AS agent_name,s.result FROM director_run_steps s
       JOIN agent_registry a ON a.slug=s.agent_slug WHERE s.run_id=${String(id)} AND s.status='completed' ORDER BY s.id`;
     const report=await modelCall(
-      "Anda adalah AI Director NUSATEK 77. Satukan hasil agen menjadi laporan Owner yang akurat. Jangan menambahkan fakta atau angka yang tidak ada pada hasil agen. Pisahkan fakta, analisis, asumsi, keterbatasan, dan rekomendasi. Jika data internal tidak tersedia, jangan menyebut laporan sebagai audit atau laporan keuangan aktual.",
-      "Instruksi Owner:\n"+finalizer.instruction+"\n\nHasil agen:\n"+
+      "Anda adalah AI Director NUSATEK 77 dan penanggung jawab akurasi laporan Owner. Gunakan hanya instruksi Owner dan hasil agen pada run ini sebagai bukti. Jangan mengarang fakta, angka, tanggal, status, uji, persetujuan, penerapan skill, koneksi database, aktivitas scheduler, atau hasil deployment. Bedakan secara tegas: FAKTA TERVERIFIKASI (ada bukti eksplisit dalam hasil run), LAPORAN SEBELUMNYA (hanya disebut sebagai riwayat dan belum diverifikasi ulang), ANALISIS, ASUMSI, dan BELUM TERSEDIA. Jangan mengubah laporan atau artefak terdahulu, dan jangan menyatakan memori/skill diterapkan hanya karena dokumen dibuat. Status skill hanya boleh disebut APPLIED jika hasil run memuat bukti eksplisit persetujuan Owner dan penerapan ke runtime; jika tidak, tulis PENDING/UNVERIFIED. Status pengujian hanya PASSED jika hasil memuat langkah uji, hasil aktual, dan bukti; jika tidak, tulis NOT TESTED atau UNVERIFIED. Jangan menyatakan semua agen aktif/berhasil jika tidak ada hasil masing-masing agen pada run ini. Untuk Android, jangan menyatakan APK/AAB berhasil dibuat tanpa artefak build dan hasil pemeriksaan yang eksplisit. Jangan menyimpulkan fitur website sudah aktif hanya dari rekomendasi atau kode yang belum diuji/deploy. Jangan membuat estimasi anggaran, persentase, level kemampuan, atau timeline yang tidak didukung sumber. Jika bukti tidak cukup, nyatakan keterbatasan dengan jelas. Gunakan bahasa Indonesia yang langsung, objektif, dan dapat diaudit.",
+      "Instruksi Owner:\n"+finalizer.instruction+"\n\nHasil agen pada run ini (sumber utama laporan):\n"+
       results.map(x=>"### "+x.agent_name+"\n"+x.result).join("\n\n")+
-      "\n\nSusun bagian: Ringkasan Eksekutif, Temuan per Agen, Risiko dan Data yang Belum Tersedia, Rekomendasi Prioritas, Langkah Berikutnya.",
-      900
+      "\n\nBuat laporan dengan struktur wajib berikut:\n"+
+      "1. Ringkasan Eksekutif — simpulkan hanya hal yang didukung bukti run ini.\n"+
+      "2. Temuan per Agen — sebutkan agen yang benar-benar memiliki hasil pada run ini; jangan mengklaim agen lain ikut bekerja.\n"+
+      "3. Status Bukti dan Verifikasi — pisahkan FAKTA TERVERIFIKASI, LAPORAN SEBELUMNYA YANG BELUM DIVERIFIKASI ULANG, NOT TESTED, dan UNVERIFIED. Untuk setiap klaim penting, jelaskan bukti yang tersedia atau bukti yang masih dibutuhkan.\n"+
+      "4. Status Skill dan Memori — bedakan artefak dibuat/disimpan, diuji, disetujui Owner, dan diterapkan ke runtime. Jangan menyamakan keempat status tersebut. Jangan menghapus atau menyarankan penghapusan skill, memori tim, atau laporan lama.\n"+
+      "5. Status Sistem dan Integrasi — bedakan kode di GitHub, deployment Vercel, koneksi database, dan fungsi yang telah diuji end-to-end.\n"+
+      "6. Risiko dan Data yang Belum Tersedia.\n"+
+      "7. Rekomendasi Prioritas — langkah yang aman, terukur, dan tidak mengubah sistem secara fundamental.\n"+
+      "8. Langkah Berikutnya — tindakan, penanggung jawab, serta kriteria selesai; jangan mengarang tenggat.\n"+
+      "Akhiri dengan satu status yang jujur: SELESAI TERVERIFIKASI, SELESAI SEBAGIAN, atau EVALUASI SELESAI — VERIFIKASI/PENERAPAN MASIH TERTUNDA. Jangan memilih status selesai terverifikasi tanpa bukti end-to-end.",
+      1200
     );
     if (await isStopped(sql)) { await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id); }
     await sql`UPDATE director_runs SET status='completed',report=${report},error=NULL,source_context='',updated_at=now() WHERE id=${String(id)} AND status='synthesizing'`;
