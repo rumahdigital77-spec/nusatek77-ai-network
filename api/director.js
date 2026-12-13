@@ -349,7 +349,7 @@ async function processRun(sql,id) {
         VALUES (${step.agent_slug},'director-agent-completed',${"Agen menyelesaikan tugas pada run #"+id})`;
     } catch (e) {
       const failure = String(e?.message || "Agent failed").slice(0,500);
-      const transient = /HTTP (?:408|425|429|5\\d\\d)|timeout|timed out|fetch failed|network|temporar|overloaded|rate.?limit|quota/i.test(failure);
+      const transient = /HTTP (?:408|425|429|5\d\d)|timeout|timed out|fetch failed|network|temporar|overloaded|rate.?limit|quota/i.test(failure);
       const retryable = transient && Number(step.attempt_count || 0) < 2 && !(await isStopped(sql));
       await sql`UPDATE director_run_steps SET status=${retryable ? "queued" : "failed"},error=${failure},updated_at=now() WHERE id=${String(step.id)} AND status='running'`;
       await sql`INSERT INTO agent_audit_events(actor,action,detail)
@@ -367,9 +367,9 @@ async function processRun(sql,id) {
       FROM director_run_steps s LEFT JOIN agent_registry a ON a.slug=s.agent_slug
       WHERE s.run_id=${String(id)} ORDER BY s.id`;
     const sections = partial.map(x => x.status==='completed'
-      ? "## "+(x.agent_name||x.agent_slug)+"\\n"+(x.result||"Hasil kosong.")
-      : "## "+(x.agent_name||x.agent_slug)+" — GAGAL\\n"+(x.error||"Tidak ada hasil yang tersimpan."));
-    const report = "LAPORAN PARSIAL — satu atau lebih agen tidak berhasil setelah percobaan ulang yang diizinkan.\\n\\nInstruksi Owner: "+run.instruction+"\\n\\n"+sections.join("\\n\\n")+"\\n\\nStatus: sebagian hasil tersedia. Agen gagal harus diperiksa dan dijalankan ulang setelah penyebabnya diperbaiki.";
+      ? "## "+(x.agent_name||x.agent_slug)+"\n"+(x.result||"Hasil kosong.")
+      : "## "+(x.agent_name||x.agent_slug)+" — GAGAL\n"+(x.error||"Tidak ada hasil yang tersimpan."));
+    const report = "LAPORAN PARSIAL — satu atau lebih agen tidak berhasil setelah percobaan ulang yang diizinkan.\n\nInstruksi Owner: "+run.instruction+"\n\n"+sections.join("\n\n")+"\n\nStatus: sebagian hasil tersedia. Agen gagal harus diperiksa dan dijalankan ulang setelah penyebabnya diperbaiki.";
     await sql`UPDATE director_runs SET status='failed',report=${report},error='Satu atau lebih agen gagal; laporan parsial disimpan.',updated_at=now() WHERE id=${String(id)} AND status='running'`;
     await sql`INSERT INTO agent_audit_events(actor,action,detail)
       VALUES ('ai-director','director-run-partial',${"Laporan parsial run #"+id+" disimpan; konteks dan riwayat dipertahankan."})`;
