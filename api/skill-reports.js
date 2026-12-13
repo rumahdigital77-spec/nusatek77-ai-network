@@ -116,11 +116,11 @@ export default async function handler(req, res) {
         let removed;
         if (body.action === "delete_skill_report") {
           const id = String(body.id || "");
-          if (!/^\\d+$/.test(id)) return res.status(400).json({ error: "ID laporan tidak valid." });
+          if (!/^\d+$/.test(id)) return res.status(400).json({ error: "ID laporan tidak valid." });
           removed = await sql`DELETE FROM agent_skill_reports WHERE id=${id} RETURNING id,report_date,agent_slug,agent_name,version,application_status`;
         } else {
           const date = String(body.report_date || "");
-          if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Tanggal laporan tidak valid." });
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: "Tanggal laporan tidak valid." });
           removed = await sql`DELETE FROM agent_skill_reports WHERE report_date=${date} RETURNING id,report_date,agent_slug,agent_name,version,application_status`;
         }
         if (!removed.length) return res.status(404).json({ error: "Laporan tidak ditemukan atau sudah dihapus." });
