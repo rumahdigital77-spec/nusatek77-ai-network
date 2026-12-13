@@ -48,6 +48,22 @@ async function ensureSchema(sql) {
     UNIQUE(report_date, agent_slug, version)
   )`;
   await sql`CREATE INDEX IF NOT EXISTS agent_skill_reports_date_idx ON agent_skill_reports(report_date DESC, agent_name)`;
+  // Durable approved knowledge is independent from the dated report archive.
+  await sql`CREATE TABLE IF NOT EXISTS agent_applied_skills (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    agent_slug text NOT NULL, agent_name text NOT NULL, skill_name text NOT NULL,
+    version text NOT NULL, artifact_content text NOT NULL DEFAULT '',
+    source_report_date date, approved_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE(agent_slug,version)
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS agent_applied_skills_agent_idx ON agent_applied_skills(agent_slug,approved_at DESC)`;
+  // Backfill every skill already approved before this registry existed.
+  await sql`INSERT INTO agent_applied_skills(agent_slug,agent_name,skill_name,version,artifact_content,source_report_date,approved_at,updated_at)
+    SELECT DISTINCT ON (agent_slug,version) agent_slug,agent_name,skill_name,version,artifact_content,report_date,COALESCE(updated_at,now()),now()
+    FROM agent_skill_reports WHERE approval_status='approved_by_owner' AND application_status='applied_to_agent_runtime'
+    ORDER BY agent_slug,version,updated_at DESC
+    ON CONFLICT (agent_slug,version) DO UPDATE SET agent_name=EXCLUDED.agent_name,skill_name=EXCLUDED.skill_name,
+      artifact_content=EXCLUDED.artifact_content,source_report_date=EXCLUDED.source_report_date,approved_at=EXCLUDED.approved_at,updated_at=now()`;
   await sql`CREATE TABLE IF NOT EXISTS agent_learning_runs (
     run_date date PRIMARY KEY, status text NOT NULL DEFAULT 'pending',
     total_agents integer NOT NULL DEFAULT 13, completed_agents integer NOT NULL DEFAULT 0,
@@ -140,6 +156,13 @@ export default async function handler(req, res) {
           approval_status='approved_by_owner', application_status='applied_to_agent_runtime', updated_at=now()
         WHERE report_date=${toDateOnly(ready.report_date)} AND learning_status='completed' AND artifact_status='created'
         RETURNING id,agent_slug,version`;
+      // Persist approved skill content separately before reports can be removed.
+      await sql`INSERT INTO agent_applied_skills(agent_slug,agent_name,skill_name,version,artifact_content,source_report_date,approved_at,updated_at)
+        SELECT agent_slug,agent_name,skill_name,version,artifact_content,report_date,now(),now()
+        FROM agent_skill_reports WHERE report_date=${toDateOnly(ready.report_date)}
+          AND approval_status='approved_by_owner' AND application_status='applied_to_agent_runtime'
+        ON CONFLICT(agent_slug,version) DO UPDATE SET agent_name=EXCLUDED.agent_name,skill_name=EXCLUDED.skill_name,
+          artifact_content=EXCLUDED.artifact_content,source_report_date=EXCLUDED.source_report_date,approved_at=EXCLUDED.approved_at,updated_at=now()`;
       await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details)
         VALUES ('owner','approve_apply_skill_pack',${toDateOnly(ready.report_date)},${changed.length},${JSON.stringify(changed)}::jsonb)`;
       return res.status(200).json({ success: true, approved: changed.length, reportDate: toDateOnly(ready.report_date),
