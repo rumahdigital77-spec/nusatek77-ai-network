@@ -510,6 +510,9 @@ function updateCommandFileList(){
 }
 
 async function startDirectorRun(instruction,documentIds,transientContext){
+ instruction=String(instruction||"").trim();
+ if(!instruction)return toast("Instruksi kosong. Tidak ada permintaan yang dikirim ke server.");
+ if(instruction.length>4000)return toast("Instruksi maksimal 4.000 karakter. Ringkas perintah sebelum mengirim.");
  if(!ownerConnected){sessionStorage.setItem("nusatek_pending_instruction",instruction);location.href="/free-agent.html";return}
  if(directorBusy)return;
  directorBusy=true;sent=true;directorRun={status:"planning",steps:[]};draw();
@@ -557,7 +560,7 @@ if(a==="approve-apply-skills")return approveApplySkills();
 if(a==="delete-skill-report")return deleteSkillReport(b.dataset.id);
 if(a==="delete-skill-date")return deleteSkillReportDate(b.dataset.date);
 if(a==="chip"){cmd=b.dataset.t+". Sertakan ringkasan, risiko, dan rekomendasi.";sent=false;return draw()}
-if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");if(commandFileBusy)return toast("Tunggu pembacaan lampiran selesai.");return startDirectorRun(cmd,selectedDocumentIds,commandFileContext)}
+if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");var liveInstruction=String(($("cmd")&&$("cmd").value)||cmd||"").trim();cmd=liveInstruction;if(!liveInstruction)return toast("Instruksi kosong. Tulis perintah atau pilih salah satu contoh sebelum mengirim.");if(commandFileBusy)return toast("Tunggu pembacaan lampiran selesai.");return startDirectorRun(liveInstruction,selectedDocumentIds,commandFileContext)}
 if(a==="load-run")return loadDirectorRun(b.dataset.id);
 if(a==="save-run")return updateDirectorArchive("save-run",b.dataset.id);
 if(a==="delete-run"){if(!confirm("Hapus permanen hasil ini? Tindakan ini tidak dapat dibatalkan."))return;return updateDirectorArchive("delete-run",b.dataset.id)}
