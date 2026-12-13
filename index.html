@@ -351,6 +351,24 @@ async function updateDirectorArchive(action,id){
  await loadDirectorHistory();
  toast(action==="save-run"?"Hasil disimpan.":action==="delete-run"?"Hasil dipindahkan ke Sampah.":"Hasil dipulihkan.");
 }
+async function deleteDirectorDate(dateKey){
+ var matches=directorHistory.filter(function(r){
+  if(r.deleted_at)return false;
+  var key=r.created_at?new Date(r.created_at).toLocaleDateString("en-CA",{timeZone:"Asia/Makassar"}):"Tanggal tidak diketahui";
+  return key===dateKey;
+ });
+ if(!matches.length)return toast("Tidak ada hasil aktif pada tanggal ini.");
+ if(!confirm("Pindahkan semua "+matches.length+" hasil pada tanggal ini ke folder Sampah?"))return;
+ var moved=0;
+ try{
+  for(var i=0;i<matches.length;i++){await directorRequest("delete-run",{runId:matches[i].id});moved++;}
+  await loadDirectorHistory();
+  toast(moved+" hasil tanggal tersebut dipindahkan ke Sampah.");
+ }catch(e){
+  await loadDirectorHistory();
+  toast(moved+" dari "+matches.length+" hasil dipindahkan. Proses terhenti: "+e.message);
+ }
+}
 function shareDirectorRun(id){
  var run=directorHistory.find(function(r){return String(r.id)===String(id)});
  if(!run||!run.report)return toast("Laporan akhir belum tersedia.");
@@ -505,6 +523,7 @@ if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali s
 if(a==="load-run")return loadDirectorRun(b.dataset.id);
 if(a==="save-run")return updateDirectorArchive("save-run",b.dataset.id);
 if(a==="delete-run"){if(!confirm("Pindahkan hasil ini ke folder Sampah?"))return;return updateDirectorArchive("delete-run",b.dataset.id)}
+if(a==="delete-date")return deleteDirectorDate(b.dataset.date);
 if(a==="restore-run")return updateDirectorArchive("restore-run",b.dataset.id);
 if(a==="share-run")return shareDirectorRun(b.dataset.id);
 if(a==="delete-document")return deleteKnowledgeDocument(b.dataset.id);
