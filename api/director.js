@@ -1,6 +1,7 @@
 
 import { neon } from "@neondatabase/serverless";
 import { authorized } from "../lib/owner-auth.js";
+import { apkStatusText } from "../lib/apk.js";
 
 const MODEL = "Free AI Failover (Groq → Gemini → OpenRouter)";
 export const AGENTS = [
@@ -16,7 +17,7 @@ export const AGENTS = [
   ["legal","AI Legal","Telaah kontrak, kepatuhan, dan risiko hukum; bukan pengganti penasihat hukum"],
   ["customer-service","AI Customer Service","Layanan pelanggan, respons, dan eskalasi"],
   ["data-analyst","AI Data Analyst","Analisis data, kualitas, dan insight"],
-  ["android-app-builder","AI Android App Builder","Desain UI Android, konversi website, implementasi/build APK dan AAB, pemeriksaan hasil build"]
+  ["android-app-builder","AI Android App Builder","Desain UI Android, konversi website, implementasi/build APK dan AAB, pemeriksaan hasil build. Pipeline nyata: folder android/ + GitHub Actions build-apk.yml; unduh via /api/apk?download=1"]
 ];
 const AGENT_MAP = new Map(AGENTS.map(a => [a[0], a]));
 function agentKey(value) {
@@ -285,7 +286,8 @@ async function createRun(sql,instruction,documentIds=[],transientContext="") {
       if (doc) attached.push(doc);
     }
     const savedContext=attached.map(d=>"### DOKUMEN: "+d.file_name+" (ID "+d.id+")\n"+d.extracted_text).join("\n\n");
-    const sourceContext=[savedContext,String(transientContext||"")].filter(Boolean).join("\n\n").slice(0,25000);
+    const apkNote=/\b(apk|aab|android)\b/i.test(instruction)?await apkStatusText().catch(()=>""):"";
+    const sourceContext=[[savedContext,String(transientContext||"")].filter(Boolean).join("\n\n").slice(0,25000),apkNote].filter(Boolean).join("\n\n");
     const roles=AGENTS.map(a=>({agentSlug:a[0],name:a[1],capability:a[2]}));
     const wantsAll=/(?:semua|seluruh|all)\s+(?:ke-?)?(?:13\s+)?agen|\b(?:ke-?)?13\s+agen|all\s+(?:13\s+)?agents/i.test(instruction);
     const countRule=wantsAll

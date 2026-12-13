@@ -44,3 +44,9 @@ Permintaan Owner: hapus menu yang dinilai kurang baik.
 - `api/director.js`: memori agen yang dikirim ke model kini diurutkan terbaru lebih dulu (maks. 6 per agen) agar pemotongan 12.000 karakter tidak membuang memori terbaru.
 - `index.html`: tombol "Simpan hasil ke memori agen" pada panel run dan riwayat; tombol per skill dan kartu "Memori aktif per agen" (dengan tombol Cabut) di Skill Team Report.
 - Env opsional `SKILL_REPORTS_PREVIEW_WRITE=1` mengizinkan penulisan memori di Preview untuk pengujian.
+
+## Revisi E — Pipeline APK nyata (13 Desember 2026)
+- Menambah `android/` (proyek WebView + `build-apk.sh`), `.github/workflows/build-apk.yml`, `lib/apk.js`, `api/apk.js`, dan `downloads/nusatek77.apk` (v1.0.0).
+- Dashboard: kartu "Aplikasi Android (APK)" di menu AI Agents (Unduh, Periksa status, Bangun APK baru).
+- AI Director: bila instruksi menyebut apk/aab/android, status pipeline APK nyata dari sistem disisipkan ke konteks agen agar laporan berdasar fakta, bukan "tidak ada artefak".
+- `sw.js` cache dinaikkan ke n77-v4.

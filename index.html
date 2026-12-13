@@ -157,7 +157,7 @@ var PB=function(v,c){return '<div class="pb"><i style="width:'+v+'%;'+(c?'backgr
 var spark=function(a,c){var m=Math.max.apply(0,a),n=Math.min.apply(0,a),p=a.map(function(v,i){return (i*100/(a.length-1)).toFixed(1)+','+(26-(v-n)/((m-n)||1)*22).toFixed(1)}).join(' ');return '<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+p+'" fill="none" stroke="'+c+'" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>'};
 var donut=function(parts,mid,sub){var o=0,s='';parts.forEach(function(p){var l=p[1]/parts.reduce(function(a,b){return a+b[1]},0)*251.3;s+='<circle cx="50" cy="50" r="40" fill="none" stroke="'+p[2]+'" stroke-width="13" stroke-dasharray="'+l+' 251.3" stroke-dashoffset="'+(-o)+'" transform="rotate(-90 50 50)"/>';o+=l});return '<svg viewBox="0 0 100 100" width="130" height="130" role="img" aria-label="'+mid+'"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--line)" stroke-width="13"/>'+s+'<text x="50" y="49" text-anchor="middle" style="font-size:15px;font-weight:800;fill:var(--ink)">'+mid+'</text><text x="50" y="62" text-anchor="middle" style="font-size:7px;fill:var(--mute)">'+sub+'</text></svg>'};
 var MC={"Groq GPT-OSS 20B":"#4b7bec"};
-var stopped=false,ownerConnected=false,bud=10,sent=false,docQ="",directorRun=null,directorBusy=false,directorHistory=[],agentHealth=null,agentHealthBusy=false,knowledgeDocuments=[],selectedDocumentIds=[],knowledgeBusy=false,knowledgeMessage="",skillReports=[],skillLearningRuns=[],skillMemory=[],skillReportBusy=false,skillReportError="",skillReportPreview=false;
+var stopped=false,ownerConnected=false,bud=10,sent=false,docQ="",directorRun=null,directorBusy=false,directorHistory=[],agentHealth=null,agentHealthBusy=false,knowledgeDocuments=[],selectedDocumentIds=[],knowledgeBusy=false,knowledgeMessage="",skillReports=[],skillLearningRuns=[],skillMemory=[],apkInfo=null,apkBusy=false,skillReportBusy=false,skillReportError="",skillReportPreview=false;
 var cmd="";var commandFiles=[];var commandFileContext="";var commandFileBusy=false;
 var pendingCmd=sessionStorage.getItem("nusatek_pending_instruction");if(pendingCmd){cmd=pendingCmd;sessionStorage.removeItem("nusatek_pending_instruction");}
 var AG=[
@@ -201,7 +201,7 @@ agents:["AI Agents","Pemantauan 13 agen spesialis dan AI Director sebagai koordi
   return C("",'<div class="ah"><div class="av" style="background:'+MC[a[3]]+'">'+a[1].slice(0,2)+'</div><div><strong>'+String(i+1).padStart(2,"0")+' '+a[0]+'</strong><small>Peran: '+a[1]+' · Model bersama: '+a[3]+'</small></div></div><p class="meta" style="margin:0 0 8px">'+a[2]+'</p><div style="margin:8px 0">'+tg(st,cls)+'</div><small>Tugas terakhir: '+task+'</small><small style="display:block;margin-top:5px">Aktivitas: '+activity+'</small><div style="display:flex;justify-content:flex-end;align-items:center;margin-top:10px"><button class="btn sm" data-act="assign" data-n="'+i+'">Beri tugas</button></div>');
  });
  var summary=agentHealth?'<div class="row"><div><strong>Database Neon</strong><small>'+escHtml(agentHealth.database)+'</small></div>'+tg("Terhubung")+'</div><div class="row"><div><strong>Model Groq</strong><small>'+escHtml(agentHealth.model.message)+'</small></div>'+tg(agentHealth.model.status==="connected"?"Terhubung":"Gangguan",agentHealth.model.status==="connected"?"":"b")+'</div><p class="meta">Pemeriksaan: '+new Date(agentHealth.checkedAt).toLocaleString("id-ID")+'</p><p class="meta">'+escHtml(agentHealth.note)+'</p>':'<p class="meta">Belum ada pemeriksaan. Jalankan pemeriksaan untuk membaca status database, koneksi model, dan riwayat kerja 13 agen.</p>';
- return C("Pemeriksaan jaringan AI",summary+'<button class="btn pri" data-act="agent-health">Periksa koneksi & aktivitas sekarang</button><p class="meta">Pemeriksaan memakai satu permintaan uji model bersama agar hemat kuota gratis. Agen yang belum pernah menjalankan tugas tetap ditandai belum diuji, bukan aktif.</p>')+G("g3",cards);
+ return C("Pemeriksaan jaringan AI",summary+'<button class="btn pri" data-act="agent-health">Periksa koneksi & aktivitas sekarang</button><p class="meta">Pemeriksaan memakai satu permintaan uji model bersama agar hemat kuota gratis. Agen yang belum pernah menjalankan tugas tetap ditandai belum diuji, bukan aktif.</p>')+C("Aplikasi Android (APK)",apkCard())+G("g3",cards);
 }],
 comm:["Komunikasi AI","Komunikasi antar-agen dan WhatsApp Owner Gateway",function(){return G("g21",[C("WhatsApp Owner Gateway",'<p class="meta">Owner dapat mengirim instruksi teks melalui WhatsApp. Gateway memverifikasi nomor Owner, meneruskan instruksi ke AI Director, lalu mengirim hasil setelah proses agen selesai.</p><p><strong>Webhook:</strong> <code>/api/whatsapp-webhook</code></p><p><strong>Worker:</strong> GitHub Actions terjadwal setiap 5 menit · satu langkah proses per siklus.</p><p class="meta">Status operasional bergantung pada konfigurasi Meta WhatsApp Cloud API, Neon, GitHub Actions secrets, dan provider AI gratis. Belum terhubung sampai seluruh secret dan webhook Meta dikonfigurasi.</p>'),C("Alur pesan",L([["1. Owner","Kirim instruksi atau pertanyaan dari nomor yang diizinkan"],["2. WhatsApp Gateway","Validasi signature Meta dan nomor Owner"],["3. AI Director","Membuat run dan membagi tugas"],["4. Tim agen","Mengerjakan tugas sesuai registry yang aktif"],["5. WhatsApp Owner","Menerima status dan laporan akhir"],["Perintah status","Ketik STATUS untuk melihat antrean"]])),C("Aturan komunikasi",L([["Boleh berdiskusi","Bertukar informasi dan meminta perbaikan"],["Tidak boleh","Melewati antrean persetujuan"],["Penyimpanan","Pesan masuk, status, dan hasil tercatat di Neon"],["Protokol","WhatsApp Cloud API + A2A antar-agen"]]))])}],
 know:["Knowledge Center","Upload dokumen dan gunakan sebagai sumber analisis AI",function(){return G("g21",[C("Dokumen dan analisis",renderKnowledgeDocuments()),C("Penyimpanan & kemampuan",L([["Penyimpanan","Neon PostgreSQL · file asli dan teks hasil ekstraksi"],["Format","PDF, DOCX, TXT, CSV, XLSX"],["Analisis","Dokumen terpilih disertakan dalam tugas AI Director"],["Akses","Hanya Owner dapat mengunggah, membaca, dan menghapus"],["Batas","Maksimum 5 dokumen per analisis"]]))])}],
@@ -266,6 +266,33 @@ function memoryCard(){
  return '<p class="meta">Hanya 6 memori terbaru per agen yang dikirim ke model pada tugas berikutnya (maks. 12.000 karakter). Cabut memori yang keliru atau sudah usang.</p>'+Object.keys(by).sort().map(function(n){
   return '<details class="kc" style="margin:8px 0"><summary>'+escHtml(n)+' · '+by[n].length+' memori</summary>'+by[n].map(function(m){return '<div class="row"><div><strong>'+escHtml(m.skill_name)+'</strong><small>'+escHtml(m.version)+' · '+Number(m.chars||0)+' karakter · '+(m.approved_at?new Date(m.approved_at).toLocaleString("id-ID"):"")+'</small></div><button class="btn sm stop" data-act="revoke-memory" data-id="'+escHtml(m.id)+'" '+(skillReportBusy?'disabled':'')+'>Cabut</button></div>'}).join("")+'</details>';
  }).join("");
+}
+function apkCard(){
+ var b=apkInfo&&apkInfo.bundled,r=apkInfo&&apkInfo.release,run=apkInfo&&apkInfo.run;
+ var info=!apkInfo?'<p class="meta">Tekan "Periksa status APK" untuk membaca rilis dan build terakhir dari GitHub.</p>':
+  '<p class="meta">APK bawaan: versi '+escHtml(b.version)+' · dibuat '+escHtml(b.builtAt)+' · SHA-256 <code>'+escHtml(b.sha256.slice(0,16))+'…</code></p>'+
+  (r?'<p class="meta">Rilis GitHub terbaru: '+escHtml(r.tag)+' · '+new Date(r.publishedAt).toLocaleString("id-ID")+' · '+Math.round(r.size/1024)+' KB</p>':'<p class="meta">Belum ada rilis APK di GitHub'+(apkInfo.githubError?' ('+escHtml(apkInfo.githubError)+')':'')+'.</p>')+
+  (run?'<p class="meta">Build terakhir: '+escHtml(run.status)+(run.conclusion?' / '+escHtml(run.conclusion):'')+' · <a href="'+escHtml(run.url)+'" target="_blank" rel="noopener noreferrer">log</a></p>':'')+
+  (!apkInfo.githubConfigured?'<p class="meta">Tombol build butuh <code>GITHUB_TOKEN</code> di Vercel. Unduhan APK bawaan tetap berfungsi.</p>':'');
+ return '<p class="meta">Aplikasi Android membungkus Owner Control Center ini. Instal APK di HP Android (izinkan "instal dari sumber ini").</p>'+info+
+  '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" href="/api/apk?download=1">Unduh APK</a> <button class="btn" data-act="apk-status" '+(apkBusy?'disabled':'')+'>Periksa status APK</button> <button class="btn" data-act="apk-build" '+(apkBusy||!ownerConnected?'disabled':'')+'>Bangun APK baru</button></div>';
+}
+async function apkCall(method,body){
+ var r=await fetch("/api/apk",{method:method,credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+ var d=await r.json().catch(function(){return {error:"Respons server tidak valid"}});
+ if(!r.ok)throw new Error(d.error||("HTTP "+r.status));return d;
+}
+async function apkStatus(){
+ if(!ownerConnected){location.href="/free-agent.html";return}
+ apkBusy=true;if(cur==="agents")draw();
+ try{apkInfo=await apkCall("GET")}catch(e){toast("Status APK gagal: "+e.message)}
+ finally{apkBusy=false;if(cur==="agents")draw()}
+}
+async function apkBuild(){
+ if(!confirm("Mulai build APK baru di GitHub Actions? Hasilnya muncul sebagai rilis baru dalam beberapa menit."))return;
+ apkBusy=true;if(cur==="agents")draw();
+ try{var d=await apkCall("POST",{action:"build"});toast(d.message||"Build dimulai.")}catch(e){toast("Build gagal dimulai: "+e.message)}
+ finally{apkBusy=false;if(cur==="agents")draw()}
 }
 async function skillPost(payload,okMsg){
  if(!ownerConnected)return toast("Login Owner diperlukan.");
@@ -623,6 +650,8 @@ if(a==="go")return show(b.dataset.v);
 if(a==="agent-health")return refreshAgentHealth();
 if(a==="refresh-skill-reports")return refreshSkillReports();
 if(a==="approve-apply-skills")return approveApplySkills();
+if(a==="apk-status")return apkStatus();
+if(a==="apk-build")return apkBuild();
 if(a==="save-run-memory")return saveRunToMemory(b.dataset.id);
 if(a==="approve-one-skill")return approveOneSkill(b.dataset.id);
 if(a==="revoke-memory")return revokeMemory(b.dataset.id);

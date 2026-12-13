@@ -1,4 +1,4 @@
-const V = 'n77-v3';
+const V = 'n77-v4';
 const SHELL = ['./', './index.html', './manifest.webmanifest'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
