@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/ai-director-execution
+      - fix/daily-agent-learning-automation
   pull_request:
     branches:
       - main
@@ -18,6 +19,8 @@ jobs:
         run: |
           node --check api/director.js
           node --check api/free-agents.js
+          node --check api/daily-learning.js
+          node --check api/skill-reports.js
       - name: Check inline dashboard JavaScript
         run: |
           node <<'NODE'
