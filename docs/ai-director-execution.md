@@ -15,6 +15,7 @@
 - Tetap pada Groq Free Tier. Jangan upgrade ke Developer/PayGo dan jangan menambahkan metode pembayaran. API key tidak boleh dikirim ke chat, browser, atau GitHub.
 - Free Tier memiliki batas request/token; jika kuota tercapai, API mengembalikan error dan run berhenti. Tidak ada fallback berbayar.
 - Eksekusi membatasi 3–5 agen relevan per perintah dan menjalankan satu agen per request untuk mengurangi lonjakan kuota.
+- Pengecualian: jika Owner menulis eksplisit "semua agen" / "13 agen", AI Director menugaskan seluruh 13 agen (agen yang terlewat diisi otomatis). Ini memakai kira-kira 15 panggilan model per run; hasil tiap agen dipotong 1.500 karakter saat disintesis bila hasilnya lebih dari 6.
 
 ## Privasi dan batasan
 - Groq menyatakan input/output inference tidak disimpan secara default; log sementara untuk reliabilitas atau penyalahgunaan dapat disimpan hingga 30 hari. Owner dapat mengaktifkan Zero Data Retention di Data Controls. Tetap jangan kirim password, token, atau data pribadi sensitif.
