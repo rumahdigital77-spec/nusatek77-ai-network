@@ -141,9 +141,6 @@ async function runDailyLearning(sql) {
         return { agent, result: "", error: String(error?.message || "Model gagal").slice(0, 900) };
       }
     }));
-    for (const item of outcomes) {
-      // Hasil agen independen: simpan paralel agar tidak menghabiskan jatah waktu fungsi.
-    }
     const saved = await Promise.all(outcomes.map(item =>
       saveResult(sql, date, item.agent, version, item.result, item.error)
     ));
