@@ -112,7 +112,7 @@ async function runDailyLearning(sql) {
 
   const version = "AUTO-" + date.replaceAll("-", "") + "-v1";
   let completed = 0, failed = 0;
-  const concurrency = 4;
+  const concurrency = AGENTS.length;
   for (let offset = 0; offset < AGENTS.length; offset += concurrency) {
     const batch = AGENTS.slice(offset, offset + concurrency);
     const outcomes = await Promise.all(batch.map(async agent => {
