@@ -1,21 +1,27 @@
 import { neon } from "@neondatabase/serverless";
 import { authorized, sameOrigin } from "../lib/owner-auth.js";
 
-const SEED_DATE = "2026-12-12";
+const SEED_DATE = "2026-12-13";
+// Must match the 13 specialist slugs exported by api/director.js and api/daily-learning.js.
+const REQUIRED_SKILL_AGENTS = [
+  "executive-analyst","researcher","business-analyst","finance","developer",
+  "marketing","sales","operations","hr","legal","customer-service","data-analyst",
+  "android-app-builder"
+];
 const SEED = [
-  ["executive-analyst","Executive Analyst","Decision Brief & Scenario Review","EA-DECISION-v1.0","Decision brief berbasis bukti, minimal dua opsi, skenario terbaik/dasar/terburuk, risiko, tingkat keyakinan, dan keputusan Owner.","Template decision brief: keputusan; fakta terverifikasi dan sumber; asumsi; opsi beserta biaya/manfaat/risiko; skenario dan pemicu; rekomendasi; persetujuan yang diperlukan.","https://www.ifrs.org/supporting-implementation/supporting-materials-by-ifrs-standards/management-commentary/"],
-  ["researcher","Researcher","Evidence Synthesis & Source Quality","RES-EVIDENCE-v1.0","SOP riset dengan protokol pencarian, kriteria inklusi/eksklusi, tabel klaim-bukti, konflik sumber, dan tingkat keyakinan.","SOP: rumuskan pertanyaan; cari sumber independen; catat tanggal; tetapkan kriteria; petakan klaim ke bukti; tandai konflik; simpulkan tanpa melebih-lebihkan.","https://link.springer.com/article/10.3758/s13428-026-02961-x"],
-  ["business-analyst","Business Analyst","Requirement Traceability & Acceptance Criteria","BA-TRACE-v1.0","Matriks kebutuhan Owner yang terhubung ke desain, acceptance criteria, test case, status, dan bukti.","Matriks: REQ-ID; kebutuhan; alasan bisnis; prioritas; desain; acceptance criteria Given/When/Then; test case; status; bukti.","https://www.iiba.org/knowledgehub/the-business-analysis-standard/4-implementing-business-analysis/4-4-understanding-requirements-and-designs/"],
-  ["finance","Finance","Cash Flow & Forecast Control","FIN-CASH-v1.0","Checklist arus kas dan rolling forecast 13 minggu dengan klasifikasi operasi/investasi/pendanaan, asumsi, skenario, dan rekonsiliasi.","Checklist: saldo awal; klasifikasi arus kas; tanggal jatuh tempo dan probabilitas; skenario; hitung saldo akhir; rekonsiliasi; perbarui forecast mingguan.","https://www.ifrs.org/issued-standards/list-of-standards/ias-7-statement-of-cash-flows/"],
-  ["developer","Developer","Secure Delivery & Test Gate","DEV-DELIVERY-v1.0","Release checklist untuk branch, test, lint/build, dependency dan secret scan, otorisasi, preview, persetujuan Owner, serta rollback.","Gate rilis: requirement dan test; branch terpisah; unit/integration test; lint/build; secret/dependency scan; auth dan isolasi; preview; persetujuan Owner; smoke test dan rollback.","https://asvs.owasp.org/"],
-  ["marketing","Marketing","Evidence-Led Content & Conversion Measurement","MKT-CONTENT-v1.0","Content/campaign brief berbasis kebutuhan audiens, bukti orisinal, CTA, event konversi, sumber traffic, target, dan hasil.","Brief: persona; masalah; intent; nilai; bukti; format; CTA; event konversi; sumber/medium; target; hasil; checklist people-first.","https://developers.google.com/search/docs/fundamentals/creating-helpful-content"],
-  ["sales","Sales","Qualification, Stage Evidence & Forecast Hygiene","SALES-PIPELINE-v1.0","Stage-exit checklist dengan bukti pelanggan, next step bertanggal, pemilik, dan forecast pipeline.","Checklist: lead; qualified; solution fit; decision; commit; closed. Pantau nilai pipeline, conversion, umur peluang, win rate, forecast vs actual, dan alasan lost.","https://www.salesforce.com/en-us/wp-content/uploads/sites/4/documents/PDF/sales-pipe-and-forecasts-ebook.pdf"],
-  ["operations","Operations","Incident Command, Runbook & Learning Loop","OPS-INCIDENT-v1.0","Runbook insiden dengan Incident Lead, severity, komunikasi, mitigasi, pemulihan, postmortem, dan action item.","Runbook: catat gejala/dampak; tetapkan severity dan lead; bekukan perubahan berisiko; tetapkan peran; mitigasi/rollback; verifikasi; postmortem; action item.","https://sre.google/resources/practices-and-processes/incident-management-guide/"],
-  ["data-manager","Data Manager","Data Governance, Minimisation & Quality","DATA-GOV-v1.0","Data register dengan owner, tujuan, klasifikasi, sumber, akses, retensi, lineage, dan aturan kualitas.","Register: dataset; owner; tujuan; dasar pemrosesan; field sensitif; sumber; klasifikasi; akses; retensi; lineage; completeness, validity, uniqueness, consistency, timeliness, accuracy.","https://www.edpb.europa.eu/system/files_en?file=2026-11%2Fedpb-guidelines-at-a-glance-gdpr-data-protection-design-default_en.pdf"],
-  ["auditor","Auditor","Risk-Based Audit & Evidence Trail","AUDIT-RISK-v1.0","Audit workpaper berbasis risiko dengan tujuan kontrol, populasi/sampel, bukti, uji desain/operasi, temuan, severity, dan tindak lanjut.","Workpaper: risiko; tujuan kontrol; kontrol; pemilik; frekuensi; populasi; sampel; bukti; design test; operating test; temuan; severity; rekomendasi; owner; due date.","https://www.theiia.org/en/standards/"],
-  ["security","Security","Risk Governance & Application Verification","SEC-CSF-ASVS-v1.0","Security review checklist NIST CSF 2.0 (Govern, Identify, Protect, Detect, Respond, Recover) dan OWASP ASVS.","Checklist: owner risiko; aset/ancaman; least privilege, MFA, isolasi tenant, validasi, secret management; logging/alert; incident response; backup/restore; verifikasi ASVS.","https://www.nist.gov/cyberframework"],
-  ["agent-coordinator","Agent Coordinator","Agent Evaluation, Trace & Routing","AGENT-EVAL-v1.0","Agent scorecard untuk task success, groundedness, policy compliance, tool trajectory, latency, biaya, retry, error, dan human review.","Scorecard: task_id; role; input; expected outcome; final result; tool trajectory; success; groundedness; policy compliance; latency; token/cost; retry; error; human review.","https://docs.cloud.google.com/gemini-enterprise-agent-platform/optimize/evaluation/agent-evaluation"],
-  ["android-app-builder","Android App Builder","Android App Delivery: APK/AAB Build & QA Handoff","ANDROID-BUILD-v1.0","SOP membangun aplikasi Android dari kebutuhan Owner: spesifikasi dan UI, koordinasi source code dengan Developer, pemilihan pendekatan native atau wrapper website, build APK untuk instalasi dan AAB untuk Google Play, pemeriksaan log, signing, kompatibilitas, keamanan, serta serah-terima QA. Build dinyatakan selesai hanya jika artefak benar-benar tersedia.","Alur: (1) Owner memberi perintah dan target perangkat; (2) AI Director/Business Analyst menyusun kebutuhan, acceptance criteria, dan rancangan UI; (3) AI Developer membuat serta meninjau source code; (4) AI Android App Builder menyiapkan proyek Android, SDK/dependency, konfigurasi package/version, permission, ikon/splash, signing, lalu menjalankan build APK dan AAB pada runner Android; (5) periksa build log, dependency, manifest, permission, ukuran, kompatibilitas, dan instalasi; (6) AI Auditor/QA menjalankan test case fungsional, regresi, keamanan dasar, dan melaporkan defect; (7) jika lulus, serahkan APK yang dapat diunduh Owner dan AAB untuk publikasi. Jika SDK, runner, sertifikat signing, atau akses perangkat tidak tersedia, catat sebagai blocker; jangan membuat klaim build/test sukses tanpa bukti.","https://developer.android.com/build/building-cmdline\nhttps://developer.android.com/studio/publish/app-signing\nhttps://developer.android.com/guide/app-bundle"]
+  ["executive-analyst","Executive Analyst","Decision Brief & Scenario Review","EA-DECISION-v1.1","Decision brief berbasis bukti, opsi, skenario, risiko, tingkat keyakinan, dan keputusan Owner.","Template: keputusan; fakta dan sumber; asumsi; minimal dua opsi; biaya/manfaat/risiko; skenario; rekomendasi; persetujuan Owner.","https://www.ifrs.org/supporting-implementation/supporting-materials-by-ifrs-standards/management-commentary/"],
+  ["researcher","Researcher","Evidence Synthesis & Source Quality","RES-EVIDENCE-v1.1","Protokol riset, kriteria inklusi/eksklusi, tabel klaim-bukti, konflik sumber, dan tingkat keyakinan.","SOP: rumuskan pertanyaan; cari sumber primer dan independen; catat tanggal; tetapkan kriteria; petakan klaim ke bukti; tandai konflik dan keterbatasan.","https://www.cochranelibrary.com/about/about-cochrane-reviews"],
+  ["business-analyst","Business Analyst","Requirement Traceability & Acceptance Criteria","BA-TRACE-v1.1","Matriks kebutuhan Owner yang terhubung ke desain, acceptance criteria, test case, status, dan bukti.","Matriks: REQ-ID; kebutuhan; alasan bisnis; prioritas; desain; Given/When/Then; test case; status; bukti.","https://www.iiba.org/knowledgehub/the-business-analysis-standard/"],
+  ["finance","Finance","Cash Flow & Forecast Control","FIN-CASH-v1.1","Checklist arus kas dan rolling forecast dengan klasifikasi, asumsi, skenario, dan rekonsiliasi.","Checklist: saldo awal; operasi/investasi/pendanaan; tanggal jatuh tempo; probabilitas; skenario; saldo akhir; rekonsiliasi; asumsi.","https://www.ifrs.org/issued-standards/list-of-standards/ias-7-statement-of-cash-flows/"],
+  ["developer","Developer","Secure Delivery & Test Gate","DEV-DELIVERY-v1.1","Release checklist untuk branch, test, lint/build, dependency dan secret scan, otorisasi, preview, persetujuan Owner, dan rollback.","Gate: requirement; branch terpisah; unit/integration test; lint/build; dependency/secret scan; auth; isolasi data; preview; approval; smoke test; rollback.","https://owasp.org/www-project-application-security-verification-standard/"],
+  ["marketing","Marketing","Evidence-Led Content & Conversion Measurement","MKT-CONTENT-v1.1","Content brief berbasis kebutuhan audiens, bukti, CTA, event konversi, sumber traffic, target, dan hasil.","Brief: persona; masalah; intent; nilai; bukti; format; CTA; event konversi; sumber/medium; target; hasil; evaluasi.","https://developers.google.com/search/docs/fundamentals/creating-helpful-content"],
+  ["sales","Sales","Qualification, Stage Evidence & Forecast Hygiene","SALES-PIPELINE-v1.1","Stage-exit checklist dengan bukti pelanggan, next step bertanggal, pemilik, dan forecast pipeline.","Checklist: lead; qualified; solution fit; decision; commit; closed; nilai pipeline; conversion; umur peluang; win rate; forecast vs actual; lost reason.","https://www.salesforce.com/resources/articles/sales-pipeline/"],
+  ["operations","Operations","Incident Command, Runbook & Learning Loop","OPS-INCIDENT-v1.1","Runbook insiden dengan Incident Lead, severity, komunikasi, mitigasi, pemulihan, postmortem, dan action item.","Runbook: gejala/dampak; severity; lead; peran; mitigasi/rollback; verifikasi; postmortem; action item dan pemilik.","https://sre.google/resources/practices-and-processes/incident-management-guide/"],
+  ["hr","HR","People Operations & Fair Hiring","HR-PEOPLE-v1.0","Kerangka kebutuhan posisi, kompetensi, rekrutmen adil, onboarding, pengembangan, evaluasi, dan retensi.","Prosedur: job analysis; kriteria terkait pekerjaan; proses seleksi konsisten; privasi kandidat; onboarding; pelatihan; evaluasi; dokumentasi; eskalasi kepatuhan lokal.","https://www.cipd.org/en/knowledge/"],
+  ["legal","Legal","Contract Review & Compliance Triage","LEGAL-REVIEW-v1.0","Checklist telaah kontrak dan kepatuhan dengan yurisdiksi, para pihak, kewajiban, risiko, tenggat, dan eskalasi penasihat hukum.","Checklist: yurisdiksi; para pihak; kewenangan; ruang lingkup; pembayaran; SLA; data/IP; kerahasiaan; tanggung jawab; terminasi; sengketa; tanggal; isu untuk penasihat hukum. Bukan nasihat hukum final.","https://www.americanbar.org/groups/business_law/"],
+  ["customer-service","Customer Service","Customer Resolution & Escalation","CS-RESOLUTION-v1.0","Alur layanan pelanggan yang mengutamakan identifikasi masalah, verifikasi fakta, respons empatik, penyelesaian, SLA, dan eskalasi.","Alur: dengarkan; rangkum; verifikasi; tentukan dampak/prioritas; berikan opsi yang diizinkan; catat; konfirmasi penyelesaian; eskalasi; tindak lanjut.","https://www.zendesk.com/blog/customer-service/"],
+  ["data-analyst","Data Analyst","Data Quality, Reproducible Analysis & Insight","DA-QUALITY-v1.0","Analisis data yang dapat direproduksi dengan pemeriksaan kualitas, definisi metrik, metode, tren, anomali, dan batas kesimpulan.","Prosedur: validasi sumber/skema; missingness; duplikasi; konsistensi; definisi metrik; metode; hitung ulang; visualisasi; anomali; keterbatasan; rekomendasi.","https://www.nist.gov/data"],
+  ["android-app-builder","Android App Builder","Android Project Delivery & APK Verification","APK-DELIVERY-v1.1","Panduan Android: requirement, struktur proyek, UI, SDK, build APK/AAB, pengujian, signing aman, artefak, dan rilis Preview.","Prosedur: tetapkan package ID/minSdk/targetSdk; requirement dan layar; implementasi Kotlin; Gradle build; uji instalasi/alur; catat log; checksum/versi; simpan artefak; jangan commit signing key; rilis setelah QA dan approval Owner.","https://developer.android.com/build"]
 ];
 
 function toDateOnly(value) {
@@ -89,8 +95,8 @@ async function ensureSchema(sql) {
     await sql`INSERT INTO agent_skill_reports
       (report_date,agent_slug,agent_name,skill_name,version,learning_status,artifact_status,storage_status,test_status,approval_status,application_status,summary,artifact_content,sources)
       VALUES (${SEED_DATE},${item[0]},${item[1]},${item[2]},${item[3]},
-        'completed','created','stored_in_skill_registry','desk_review_only',
-        ${["developer","data-manager","security","agent-coordinator"].includes(item[0]) ? "awaiting_owner_approval_for_system_change" : "draft_only_no_change_requested"},
+        'prepared','created','stored_as_draft','not_tested',
+        'draft_only_no_change_requested',
         'not_applied',${item[4]},${item[5]},${JSON.stringify([item[6]])}::jsonb)
       ON CONFLICT (report_date,agent_slug,version) DO NOTHING`;
   }
@@ -107,16 +113,15 @@ export default async function handler(req, res) {
     const reports = SEED.map((item, index) => ({
       id: "preview-" + (index + 1), report_date: SEED_DATE, agent_slug: item[0],
       agent_name: item[1], skill_name: item[2], version: item[3],
-      learning_status: "completed", artifact_status: "created",
-      storage_status: "preview_seed_only", test_status: "desk_review_only",
-      approval_status: ["developer","data-manager","security","agent-coordinator"].includes(item[0])
-        ? "awaiting_owner_approval_for_system_change" : "draft_only_no_change_requested",
+      learning_status: "prepared", artifact_status: "created",
+      storage_status: "preview_seed_only", test_status: "not_tested",
+      approval_status: "draft_only_no_change_requested",
       application_status: "not_applied", summary: item[4], artifact_content: item[5],
       sources: [item[6]], created_at: SEED_DATE + "T00:00:00.000Z"
     }));
     return res.status(200).json({
       reports, dates: [SEED_DATE],
-      counts: { total: 13, learned: 13, artifacts: 13, operationally_tested: 0, approved: 0, applied: 0 },
+      counts: { total: 13, learned: 0, artifacts: 13, operationally_tested: 0, approved: 0, applied: 0 },
       generatedAt: new Date().toISOString(), preview: true
     });
   }
@@ -147,11 +152,20 @@ export default async function handler(req, res) {
       if (body.action !== "approve_apply_skill_pack" || body.confirm !== "APPROVE_ALL_SKILLS") {
         return res.status(400).json({ error: "Konfirmasi persetujuan tidak valid." });
       }
-      const [ready] = await sql`SELECT report_date, COUNT(*)::int AS total FROM agent_skill_reports
+      const [ready] = await sql`SELECT report_date, COUNT(*)::int AS total,
+          COUNT(DISTINCT agent_slug)::int AS unique_agents,
+          array_agg(DISTINCT agent_slug) AS agent_slugs
+        FROM agent_skill_reports
         WHERE report_date=(SELECT MAX(report_date) FROM agent_skill_reports)
           AND learning_status='completed' AND artifact_status='created'
         GROUP BY report_date`;
-      if (!ready || ready.total !== 13) return res.status(409).json({ error: "Paket skill terbaru belum lengkap. Diperlukan tepat 13 artefak." });
+      const actualAgents = new Set((ready?.agent_slugs || []).map(String));
+      const rosterMatches = REQUIRED_SKILL_AGENTS.every(slug => actualAgents.has(slug)) &&
+        actualAgents.size === REQUIRED_SKILL_AGENTS.length;
+      if (!ready || ready.total !== REQUIRED_SKILL_AGENTS.length ||
+          ready.unique_agents !== REQUIRED_SKILL_AGENTS.length || !rosterMatches) {
+        return res.status(409).json({ error: "Paket skill belum lengkap atau tidak cocok dengan roster 13 agen aktif. Tidak ada skill yang diterapkan." });
+      }
       const changed = await sql`UPDATE agent_skill_reports SET
           approval_status='approved_by_owner', application_status='applied_to_agent_runtime', updated_at=now()
         WHERE report_date=${toDateOnly(ready.report_date)} AND learning_status='completed' AND artifact_status='created'
