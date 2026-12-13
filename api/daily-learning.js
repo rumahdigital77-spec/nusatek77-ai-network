@@ -112,7 +112,7 @@ async function runDailyLearning(sql) {
 
   const version = "AUTO-" + date.replaceAll("-", "") + "-v1";
   let completed = 0, failed = 0;
-  const concurrency = 3;
+  const concurrency = 4;
   for (let offset = 0; offset < AGENTS.length; offset += concurrency) {
     const batch = AGENTS.slice(offset, offset + concurrency);
     const outcomes = await Promise.all(batch.map(async agent => {
@@ -122,13 +122,13 @@ async function runDailyLearning(sql) {
         const prompt = [
           "Lakukan siklus pembaruan kompetensi harian untuk peran " + name + " (" + slug + ").",
           "Kapabilitas peran: " + capability + ".",
-          "Skill sebelumnya: " + (previous ? previous.skill_name + " " + previous.version + "\\n" + String(previous.artifact_content || "").slice(0, 3500) : "Belum ada artefak sebelumnya."),
+          "Skill sebelumnya: " + (previous ? previous.skill_name + " " + previous.version + "\n" + String(previous.artifact_content || "").slice(0, 3500) : "Belum ada artefak sebelumnya."),
           "Buat artefak skill yang lebih operasional dan dapat diuji: tujuan, prosedur langkah demi langkah, checklist mutu, contoh aman, metrik evaluasi, dan hal yang masih membutuhkan data Owner.",
           "Evaluasi kelemahan artefak sebelumnya dan jelaskan perubahan yang benar-benar dilakukan. Jangan mengarang log, angka kinerja, eksperimen, hasil tes, atau sumber yang tidak dibaca.",
           "Aplikasi ini tidak menyediakan penjelajahan web untuk job ini. Nyatakan dengan jelas bahwa pembaruan berdasarkan pengetahuan model dan artefak internal yang tersedia, bukan riset web langsung.",
           "Jangan mengubah sistem, jangan menerapkan skill, jangan melakukan tindakan eksternal. Artefak harus berupa draft untuk diuji dan disetujui Owner.",
           "Gunakan Bahasa Indonesia. Panjang 400-700 kata. Jangan keluarkan JSON; gunakan Markdown dengan judul dan bagian yang jelas."
-        ].join("\\n\\n");
+        ].join("\n\n");
         const result = await modelCall(
           "Anda adalah agen spesialis NUSATEK 77 dalam proses pembelajaran terjadwal. Hasil harus jujur, dapat diuji, tidak mengarang bukti, dan tidak mengubah sistem.",
           prompt, 900
