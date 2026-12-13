@@ -399,7 +399,7 @@ export default async function handler(req,res) {
       return res.status(202).json(run);
     }
     if (["save-run","delete-run","restore-run"].includes(body.action)) {
-      if (!/^\\d+$/.test(String(body.runId||""))) return res.status(400).json({error:"runId tidak valid"});
+      if (!/^\d+$/.test(String(body.runId||""))) return res.status(400).json({error:"runId tidak valid"});
       let updated;
       if (body.action==="save-run") updated=await sql`UPDATE director_runs SET saved_at=CASE WHEN saved_at IS NULL THEN now() ELSE NULL END,updated_at=now() WHERE id=${String(body.runId)} RETURNING id,saved_at,deleted_at`;
       else if (body.action==="delete-run") updated=await sql`UPDATE director_runs SET deleted_at=now(),updated_at=now() WHERE id=${String(body.runId)} AND deleted_at IS NULL RETURNING id,saved_at,deleted_at`;
