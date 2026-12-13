@@ -1,0 +1,15 @@
+*** Begin Patch
+*** Update File: api/director.js
+@@
+ import { apkStatusText } from "../lib/apk.js";
++import { optimizeAgentSequence, quantumInspiredOptimizerInfo } from "../lib/quantum-inspired.js";
+@@
+-    for (const t of tasks) await sql`INSERT INTO director_run_steps(run_id,agent_slug,instruction,status)
++    const originalTaskCount = tasks.length;
++    const optimizedTasks = optimizeAgentSequence(tasks);
++    tasks.splice(0, tasks.length, ...optimizedTasks);
++    for (const t of tasks) await sql`INSERT INTO director_run_steps(run_id,agent_slug,instruction,status)
+@@
+-    await sql`UPDATE director_runs SET status='running',plan=${JSON.stringify({tasks,planner:"AI Director"})}::jsonb,source_context=${sourceContext},source_document_ids=${JSON.stringify(attached.map(d=>String(d.id)))}::jsonb,updated_at=now() WHERE id=${String(run.id)}`;
++    await sql`UPDATE director_runs SET status='running',plan=${JSON.stringify({tasks,planner:"AI Director",optimizer:quantumInspiredOptimizerInfo,optimizerInputCount:originalTaskCount})}::jsonb,source_context=${sourceContext},source_document_ids=${JSON.stringify(attached.map(d=>String(d.id)))}::jsonb,updated_at=now() WHERE id=${String(run.id)}`;
+*** End Patch
