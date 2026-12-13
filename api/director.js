@@ -381,7 +381,13 @@ export default async function handler(req,res) {
     if (req.method==="GET") {
       const id=req.query?.runId;
       if (id) { const run=await loadRun(sql,id);return run?res.status(200).json(run):res.status(404).json({error:"Run not found"}); }
-      const runs=await sql`SELECT id,instruction,status,model_id,report,error,saved_at,deleted_at,created_at,updated_at FROM director_runs ORDER BY created_at DESC LIMIT 100`;
+      const trashed=await sql`SELECT id FROM director_runs WHERE deleted_at IS NOT NULL`;
+      for (const item of trashed) {
+        await sql`DELETE FROM director_run_steps WHERE run_id=${String(item.id)}`;
+        await sql`DELETE FROM agent_messages WHERE run_id=${String(item.id)}`;
+        await sql`DELETE FROM director_runs WHERE id=${String(item.id)}`;
+      }
+      const runs=await sql`SELECT id,instruction,status,model_id,report,error,saved_at,created_at,updated_at FROM director_runs ORDER BY created_at DESC LIMIT 100`;
       return res.status(200).json({runs,model:MODEL,modelFreeUntil:"2026-12-15",emergencyStop:await isStopped(sql)});
     }
     const body=bodyOf(req);
@@ -398,15 +404,21 @@ export default async function handler(req,res) {
       const run=await createRun(sql,String(body.instruction||"").trim(),body.documentIds||[],String(body.sourceContext||"").slice(0,25000));
       return res.status(202).json(run);
     }
-    if (["save-run","delete-run","restore-run"].includes(body.action)) {
+    if (["save-run","delete-run"].includes(body.action)) {
       if (!/^\d+$/.test(String(body.runId||""))) return res.status(400).json({error:"runId tidak valid"});
-      let updated;
-      if (body.action==="save-run") updated=await sql`UPDATE director_runs SET saved_at=CASE WHEN saved_at IS NULL THEN now() ELSE NULL END,updated_at=now() WHERE id=${String(body.runId)} RETURNING id,saved_at,deleted_at`;
-      else if (body.action==="delete-run") updated=await sql`UPDATE director_runs SET deleted_at=now(),updated_at=now() WHERE id=${String(body.runId)} AND deleted_at IS NULL RETURNING id,saved_at,deleted_at`;
-      else updated=await sql`UPDATE director_runs SET deleted_at=NULL,updated_at=now() WHERE id=${String(body.runId)} AND deleted_at IS NOT NULL RETURNING id,saved_at,deleted_at`;
-      if (!updated.length) return res.status(404).json({error:"Riwayat tidak ditemukan atau statusnya sudah berubah."});
-      await sql`INSERT INTO agent_audit_events(actor,action,detail) VALUES ('owner',${"director-"+body.action},${"Owner memperbarui arsip run #"+body.runId})`;
-      return res.status(200).json({success:true,run:updated[0]});
+      if (body.action==="save-run") {
+        const updated=await sql`UPDATE director_runs SET saved_at=CASE WHEN saved_at IS NULL THEN now() ELSE NULL END,updated_at=now() WHERE id=${String(body.runId)} RETURNING id,saved_at`;
+        if (!updated.length) return res.status(404).json({error:"Riwayat tidak ditemukan."});
+        await sql`INSERT INTO agent_audit_events(actor,action,detail) VALUES ('owner','director-save-run',${"Owner memperbarui status simpan run #"+body.runId})`;
+        return res.status(200).json({success:true,run:updated[0]});
+      }
+      const [exists]=await sql`SELECT id FROM director_runs WHERE id=${String(body.runId)}`;
+      if (!exists) return res.status(404).json({error:"Riwayat tidak ditemukan."});
+      await sql`DELETE FROM director_run_steps WHERE run_id=${String(body.runId)}`;
+      await sql`DELETE FROM agent_messages WHERE run_id=${String(body.runId)}`;
+      await sql`DELETE FROM director_runs WHERE id=${String(body.runId)}`;
+      await sql`INSERT INTO agent_audit_events(actor,action,detail) VALUES ('owner','director-delete-run',${"Owner menghapus permanen run #"+body.runId})`;
+      return res.status(200).json({success:true,deleted:true,runId:String(body.runId)});
     }
     if (body.action==="process") {
       if (!body.runId) return res.status(400).json({error:"runId is required"});
