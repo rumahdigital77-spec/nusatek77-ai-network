@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { timingSafeEqual, randomUUID } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { authorized } from "../lib/owner-auth.js";
 import { modelCall, AGENTS } from "./director.js";
 
