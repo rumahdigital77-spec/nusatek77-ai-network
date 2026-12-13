@@ -123,7 +123,7 @@ var spark=function(a,c){var m=Math.max.apply(0,a),n=Math.min.apply(0,a),p=a.map(
 var donut=function(parts,mid,sub){var o=0,s='';parts.forEach(function(p){var l=p[1]/parts.reduce(function(a,b){return a+b[1]},0)*251.3;s+='<circle cx="50" cy="50" r="40" fill="none" stroke="'+p[2]+'" stroke-width="13" stroke-dasharray="'+l+' 251.3" stroke-dashoffset="'+(-o)+'" transform="rotate(-90 50 50)"/>';o+=l});return '<svg viewBox="0 0 100 100" width="130" height="130" role="img" aria-label="'+mid+'"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--line)" stroke-width="13"/>'+s+'<text x="50" y="49" text-anchor="middle" style="font-size:15px;font-weight:800;fill:var(--ink)">'+mid+'</text><text x="50" y="62" text-anchor="middle" style="font-size:7px;fill:var(--mute)">'+sub+'</text></svg>'};
 var MC={"Groq GPT-OSS 20B":"#4b7bec"};
 var stopped=false,ownerConnected=false,bud=10,sent=false,docQ="",directorRun=null,directorBusy=false,directorHistory=[],agentHealth=null,agentHealthBusy=false,knowledgeDocuments=[],selectedDocumentIds=[],knowledgeBusy=false,knowledgeMessage="",skillReports=[],skillLearningRuns=[],skillReportBusy=false,skillReportError="",skillReportPreview=false;
-var cmd="";
+var cmd="";var commandFiles=[];var commandFileContext="";var commandFileBusy=false;
 var pendingCmd=sessionStorage.getItem("nusatek_pending_instruction");if(pendingCmd){cmd=pendingCmd;sessionStorage.removeItem("nusatek_pending_instruction");}
 var AG=[
 ["AI Director","Director","Koordinator utama: menerima instruksi Owner, membagi tugas, menyatukan hasil, melaporkan perkembangan","Groq GPT-OSS 20B","Belum ada aktivitas aktual",0],
@@ -370,12 +370,66 @@ async function resumeDirectorRun(){
  }catch(e){toast(e.message)}
  finally{directorBusy=false;draw();loadDirectorHistory()}
 }
-async function startDirectorRun(instruction,documentIds){
+
+function loadBrowserScript(src,globalName){
+ return new Promise(function(resolve,reject){
+  if(window[globalName])return resolve(window[globalName]);
+  var s=document.createElement("script");s.src=src;s.async=true;
+  s.onload=function(){window[globalName]?resolve(window[globalName]):reject(new Error("Library tidak tersedia: "+globalName))};
+  s.onerror=function(){reject(new Error("Gagal memuat pembaca file "+globalName))};document.head.appendChild(s);
+ });
+}
+async function extractCommandFile(file){
+ var name=file.name||"lampiran",ext=name.split(".").pop().toLowerCase(),type=file.type||"";
+ if(["txt","csv","tsv","json","md","markdown","html","htm","xml","log","yaml","yml","ini","sql"].includes(ext)||type.startsWith("text/"))return await file.text();
+ if(ext==="pdf"||type==="application/pdf"){
+  var pdfjs=await loadBrowserScript("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js","pdfjsLib");
+  pdfjs.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  var pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise,parts=[];
+  for(var n=1;n<=pdf.numPages;n++){var page=await pdf.getPage(n),content=await page.getTextContent();parts.push(content.items.map(function(x){return x.str}).join(" "))}
+  return parts.join("\n");
+ }
+ if(ext==="docx"){
+  var mammoth=await loadBrowserScript("https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.9.0/mammoth.browser.min.js","mammoth");
+  return (await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()})).value;
+ }
+ if(["xlsx","xls"].includes(ext)){
+  var xlsx=await loadBrowserScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js","XLSX");
+  var wb=xlsx.read(await file.arrayBuffer(),{type:"array"});return wb.SheetNames.map(function(s){return "SHEET: "+s+"\n"+xlsx.utils.sheet_to_csv(wb.Sheets[s])}).join("\n\n");
+ }
+ if(["png","jpg","jpeg","webp","bmp","tif","tiff"].includes(ext)||type.startsWith("image/")){
+  var tess=await loadBrowserScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js","Tesseract");
+  var worker=await tess.createWorker("eng+ind");try{return (await worker.recognize(file)).data.text||""}finally{await worker.terminate()}
+ }
+ throw new Error("Format "+(ext||type||"tidak dikenal")+" belum didukung. Format didukung: PDF, DOCX, XLS/XLSX, TXT, CSV, TSV, JSON, MD, HTML, XML, LOG, YAML, SQL, serta gambar PNG/JPG/WEBP (OCR).");
+}
+async function readCommandFiles(fileList){
+ var files=Array.from(fileList||[]);if(!files.length)return;
+ commandFileBusy=true;commandFiles=[];commandFileContext="";if(cur==="cmd")draw();
+ try{
+  var chunks=[];
+  for(var i=0;i<files.length;i++){
+   var file=files[i];toast("Membaca "+file.name+" ("+(i+1)+"/"+files.length+")");
+   var extracted=await extractCommandFile(file);
+   if(!String(extracted||"").trim())throw new Error(file.name+": tidak ditemukan teks yang dapat dibaca.");
+   commandFiles.push({name:file.name,size:file.size,type:file.type||"jenis tidak diketahui"});
+   chunks.push("### LAMPIRAN: "+file.name+" | "+(file.type||"jenis tidak diketahui")+" | "+file.size+" byte\n"+String(extracted).slice(0,25000));
+  }
+  commandFileContext=chunks.join("\n\n").slice(0,25000);toast(files.length+" lampiran siap dianalisis.");
+ }catch(e){commandFiles=[];commandFileContext="";toast("Lampiran tidak dapat diproses: "+e.message)}
+ finally{commandFileBusy=false;if(cur==="cmd")draw();updateCommandFileList()}
+}
+function updateCommandFileList(){
+ var el=$("commandFileList");if(!el)return;
+ el.textContent=commandFileBusy?"Sedang membaca file...":commandFiles.length?commandFiles.map(function(f){return f.name+" · "+(f.size/1024/1024).toFixed(2)+" MB · siap dianalisis"}).join(" | "):"Belum ada lampiran.";
+}
+
+async function startDirectorRun(instruction,documentIds,transientContext){
  if(!ownerConnected){sessionStorage.setItem("nusatek_pending_instruction",instruction);location.href="/free-agent.html";return}
  if(directorBusy)return;
  directorBusy=true;sent=true;directorRun={status:"planning",steps:[]};draw();
  try{
-  var started=await directorRequest("execute",{instruction:instruction,documentIds:Array.isArray(documentIds)?documentIds:[]});
+  var started=await directorRequest("execute",{instruction:instruction,documentIds:Array.isArray(documentIds)?documentIds:[],sourceContext:String(transientContext||"")});
   directorRun=started;draw();
   var tries=0;
   while(tries<16 && !["completed","failed","cancelled","stopped"].includes(directorRun.status)){
@@ -408,7 +462,7 @@ async function bootstrapOwnerSession(){
 
 var NG=[["Kendali",["home","cmd","appr"]],["Jaringan AI",["agents","comm"]],["Knowledge Center",["know","skillrep"]],["Bisnis",["social","rep","integ"]],["Sistem",["set","bp"]]],cur="home";
 function nav(){$("nav").innerHTML=NG.map(function(g){return '<div class="ng">'+g[0]+'</div>'+g[1].map(function(k){var n=k==="appr"&&AP.length?'<span class="n">'+AP.length+'</span>':'';return '<button data-act="go" data-v="'+k+'"'+(k===cur?' aria-current="page"':'')+'>'+ic(k)+V[k][0]+n+'</button>'}).join('')}).join('')}
-function draw(){$("title").textContent=V[cur][0];$("subt").textContent=V[cur][1];$("view").innerHTML=V[cur][2]();nav()}
+function draw(){$("title").textContent=V[cur][0];$("subt").textContent=V[cur][1];$("view").innerHTML=V[cur][2]();nav();if(cur==="cmd")updateCommandFileList()}
 function show(k){cur=k;draw();location.hash=k;window.scrollTo(0,0)}
 document.addEventListener("click",function(e){var b=e.target.closest("[data-act]");if(!b)return;var a=b.dataset.act;
 if(a==="go")return show(b.dataset.v);
@@ -416,7 +470,7 @@ if(a==="agent-health")return refreshAgentHealth();
 if(a==="refresh-skill-reports")return refreshSkillReports();
 if(a==="approve-apply-skills")return approveApplySkills();
 if(a==="chip"){cmd=b.dataset.t+". Sertakan ringkasan, risiko, dan rekomendasi.";sent=false;return draw()}
-if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");return startDirectorRun(cmd,selectedDocumentIds)}
+if(a==="send"){if(stopped)return toast("Emergency Stop aktif. Aktifkan kembali setelah pemeriksaan Owner.");if(!cmd.trim())return toast("Tulis perintah dulu");if(commandFileBusy)return toast("Tunggu pembacaan lampiran selesai.");return startDirectorRun(cmd,selectedDocumentIds,commandFileContext)}
 if(a==="load-run")return loadDirectorRun(b.dataset.id);
 if(a==="delete-document")return deleteKnowledgeDocument(b.dataset.id);
 if(a==="resume-director")return resumeDirectorRun();
@@ -426,6 +480,7 @@ if(a==="assign"){var g=AG[+b.dataset.n];cmd="Untuk "+g[0]+": ";sent=false;toast(
 });
 document.addEventListener("change",function(e){
  if(e.target.id==="docUpload"){var files=e.target.files;uploadKnowledgeFiles(files);e.target.value="";return}
+ if(e.target.id==="commandFileUpload"){readCommandFiles(e.target.files);e.target.value="";return}
  if(e.target.matches("[data-doc-select]")){
   var id=String(e.target.getAttribute("data-doc-select"));
   if(e.target.checked){if(!selectedDocumentIds.includes(id)){if(selectedDocumentIds.length>=5){e.target.checked=false;return toast("Maksimum 5 dokumen per analisis.")}selectedDocumentIds.push(id)}}
