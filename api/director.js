@@ -383,8 +383,12 @@ async function auditRun(sql,id,instruction,items) {
     const researcher=items.find(x=>x.agent_slug==="researcher");
     const metrics=String(researcher?.result||"");
     if (!/Query dijalankan:\s*20\\/20/i.test(metrics)) blockers.push("Researcher tidak membuktikan pelaksanaan 20 query.");
+        const successfulQueries=Number((metrics.match(/Query berhasil:\\s*(\\d+)/i)||[])[1]||0);
+    if (successfulQueries<10) blockers.push("Query yang menghasilkan hasil pencarian hanya "+successfulQueries+"; minimal 10 query harus berhasil.");
     if (sourceRows.length<10) blockers.push("Riset memiliki "+sourceRows.length+"/10 sumber unik yang berhasil dibaca.");
-    const domains=new Set(sourceRows.map(x=>{try{return new URL(x.url).hostname.replace(/^www\./,"")}catch{return ""}}).filter(Boolean));
+    const datedSources=sourceRows.filter(x=>x.published_at).length;
+    if (datedSources<5) blockers.push("Hanya "+datedSources+"/5 sumber yang memiliki tanggal publikasi terdeteksi.");
+    const domains=new Set(sourceRows.map(x=>{try{return new URL(x.url).hostname.replace(/^www\\./,"")}catch{return ""}}).filter(Boolean));
     if (domains.size<5) blockers.push("Sumber riset terlalu terkonsentrasi pada "+domains.size+" domain; minimal 5 domain independen.");
   }
   const sourceContext=sourceRows.map((s,i)=>"[S"+(i+1)+"] "+s.title+" | "+s.publisher+" | "+(s.published_at||"tanggal tidak tersedia")+" | "+s.url+"\n"+String(s.summary||"").slice(0,500)).join("\n");
