@@ -2,6 +2,7 @@
 import { neon } from "@neondatabase/serverless";
 import { authorized } from "../lib/owner-auth.js";
 import { apkStatusText } from "../lib/apk.js";
+import { runResearchPilot } from "../lib/research-tools.js";
 
 const MODEL = "Free AI Failover (Groq → Gemini → OpenRouter)";
 export const AGENTS = [
@@ -205,6 +206,21 @@ async function ensureSchema(sql) {
     model_id text NOT NULL, plan jsonb, report text, error text,
     created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
   )`;
+  await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS run_mode text NOT NULL DEFAULT 'execute'`;
+  await sql`CREATE TABLE IF NOT EXISTS director_run_audits (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    run_id bigint NOT NULL UNIQUE REFERENCES director_runs(id),
+    status text NOT NULL DEFAULT 'needs_revision', result text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+  )`;
+  await sql`CREATE TABLE IF NOT EXISTS director_research_sources (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    run_id bigint NOT NULL REFERENCES director_runs(id), agent_slug text NOT NULL,
+    title text NOT NULL DEFAULT '', publisher text NOT NULL DEFAULT '', published_at timestamptz,
+    url text NOT NULL, summary text NOT NULL DEFAULT '', claims jsonb NOT NULL DEFAULT '[]'::jsonb,
+    created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(run_id,url)
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS director_research_sources_run_idx ON director_research_sources(run_id,created_at)`;
   await sql`ALTER TABLE director_runs ADD COLUMN IF NOT EXISTS source_context text NOT NULL DEFAULT ''`;
   // Ensure the report archive exists before backfilling approved skills.
   await sql`CREATE TABLE IF NOT EXISTS agent_skill_reports (
@@ -261,12 +277,14 @@ async function isStopped(sql) {
   return !!c?.emergency_stop;
 }
 async function loadRun(sql,id) {
-  const [run]=await sql`SELECT id,instruction,status,model_id,plan,report,error,source_document_ids,saved_at,deleted_at,created_at,updated_at FROM director_runs WHERE id=${String(id)}`;
+  const [run]=await sql`SELECT id,instruction,status,run_mode,model_id,plan,report,error,source_document_ids,saved_at,deleted_at,created_at,updated_at FROM director_runs WHERE id=${String(id)}`;
   if (!run) return null;
   const steps=await sql`SELECT s.id,s.agent_slug,a.name AS agent_name,s.instruction,s.status,s.result,s.error,s.created_at,s.updated_at
     FROM director_run_steps s JOIN agent_registry a ON a.slug=s.agent_slug
     WHERE s.run_id=${String(id)} ORDER BY s.id`;
-  return {...run,steps};
+  const [audit]=await sql`SELECT status,result,updated_at FROM director_run_audits WHERE run_id=${String(id)}`;
+  const sources=await sql`SELECT title,publisher,published_at,url,summary FROM director_research_sources WHERE run_id=${String(id)} ORDER BY id`;
+  return {...run,steps,audit:audit||null,researchSources:sources};
 }
 async function cancelPending(sql,id,status,reason) {
   await sql`UPDATE director_run_steps SET status='cancelled',error=${reason},updated_at=now()
@@ -274,10 +292,11 @@ async function cancelPending(sql,id,status,reason) {
   await sql`UPDATE director_runs SET status=${status},error=${reason},source_context='',updated_at=now()
     WHERE id=${String(id)} AND status NOT IN ('completed','failed','cancelled','stopped')`;
 }
-async function createRun(sql,instruction,documentIds=[],transientContext="") {
+async function createRun(sql,instruction,documentIds=[],transientContext="",mode="execute") {
   if (!instruction || instruction.length>4000) { const e=new Error("Instruksi wajib 1–4.000 karakter.");e.statusCode=400;throw e; }
   if (await isStopped(sql)) { const e=new Error("Emergency Stop aktif. Tugas baru ditolak.");e.statusCode=423;throw e; }
-  const [run]=await sql`INSERT INTO director_runs(instruction,status,model_id) VALUES (${instruction},'planning',${MODEL}) RETURNING id`;
+  const runMode=mode==='plan'?'plan':'execute';
+  const [run]=await sql`INSERT INTO director_runs(instruction,status,run_mode,model_id) VALUES (${instruction},'planning',${runMode},${MODEL}) RETURNING id`;
   try {
     const selectedIds=[...new Set((Array.isArray(documentIds)?documentIds:[]).map(String).filter(x=>/^\d+$/.test(x)))].slice(0,5);
     const attached=[];
@@ -338,7 +357,7 @@ async function createRun(sql,instruction,documentIds=[],transientContext="") {
     }
     for (const t of tasks) await sql`INSERT INTO director_run_steps(run_id,agent_slug,instruction,status)
       VALUES (${String(run.id)},${t.agentSlug},${t.instruction},'queued')`;
-    await sql`UPDATE director_runs SET status='running',plan=${JSON.stringify({tasks,planner:"AI Director"})}::jsonb,source_context=${sourceContext},source_document_ids=${JSON.stringify(attached.map(d=>String(d.id)))}::jsonb,updated_at=now() WHERE id=${String(run.id)}`;
+    await sql`UPDATE director_runs SET status=${runMode==='plan'?'planning':'running'},run_mode=${runMode},plan=${JSON.stringify({tasks,planner:"AI Director"})}::jsonb,source_context=${sourceContext},source_document_ids=${JSON.stringify(attached.map(d=>String(d.id)))}::jsonb,updated_at=now() WHERE id=${String(run.id)}`;
     await sql`INSERT INTO agent_messages(run_id,from_agent_slug,to_agent_slug,message)
       VALUES (${String(run.id)},'ai-director','ai-director',${"Rencana delegasi dibuat untuk "+tasks.length+" agen."})`;
     await sql`INSERT INTO agent_audit_events(actor,action,detail)
@@ -351,7 +370,8 @@ async function createRun(sql,instruction,documentIds=[],transientContext="") {
 }
 async function processRun(sql,id) {
   if (await isStopped(sql)) { await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id); }
-  const [run]=await sql`SELECT id,instruction,status,source_context,updated_at FROM director_runs WHERE id=${String(id)}`;
+  const [run]=await sql`SELECT id,instruction,status,run_mode,source_context,updated_at FROM director_runs WHERE id=${String(id)}`;
+  if (run.run_mode==='plan' || run.status==='planning') return loadRun(sql,id);
   if (!run) { const e=new Error("Run AI Director tidak ditemukan.");e.statusCode=404;throw e; }
   if (["completed","failed","cancelled","stopped"].includes(run.status)) return loadRun(sql,id);
   if (run.status==="synthesizing" && new Date(run.updated_at).getTime()<Date.now()-45000) {
@@ -486,7 +506,7 @@ export default async function handler(req,res) {
         await sql`DELETE FROM agent_messages WHERE run_id=${String(item.id)}`;
         await sql`DELETE FROM director_runs WHERE id=${String(item.id)}`;
       }
-      const runs=await sql`SELECT id,instruction,status,model_id,report,error,saved_at,created_at,updated_at FROM director_runs ORDER BY created_at DESC LIMIT 100`;
+      const runs=await sql`SELECT id,instruction,status,run_mode,model_id,report,error,saved_at,created_at,updated_at FROM director_runs ORDER BY created_at DESC LIMIT 100`;
       return res.status(200).json({runs,model:MODEL,modelFreeUntil:"2026-12-15",emergencyStop:await isStopped(sql)});
     }
     const body=bodyOf(req);
@@ -500,7 +520,7 @@ export default async function handler(req,res) {
  }
 
     if (body.action==="execute") {
-      const run=await createRun(sql,String(body.instruction||"").trim(),body.documentIds||[],String(body.sourceContext||"").slice(0,25000));
+      const run=await createRun(sql,String(body.instruction||"").trim(),body.documentIds||[],String(body.sourceContext||"").slice(0,25000),body.mode==="plan"?"plan":"execute");
       return res.status(202).json(run);
     }
     if (["save-run","delete-run"].includes(body.action)) {
