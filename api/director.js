@@ -414,11 +414,10 @@ async function auditRun(sql,id,instruction,items) {
       const tests=Array.isArray(parsedTests.agents)?parsedTests.agents:[];
       const bySlug=new Map(tests.map(x=>[x.agentSlug,x]));
       const structurallyComplete=tests.length===13 && items.every(x=>{const t=bySlug.get(x.agent_slug);return t&&t.scenario&&t.input&&t.actions&&t.expected&&t.observed&&t.verdict==="passed";});
-      // AI-generated expected/observed fields are a reasoning simulation, not an independent test execution.
+      // Model-authored scenarios are simulations, never independent execution evidence.
       scenarioTest={status:structurallyComplete?"model_simulated_not_executed":"failed",agents:tests,executionEvidence:null};
-      blockers.push("Uji skenario buatan AI Auditor bukan eksekusi independen. Audit hanya dapat PASSED jika ada log CI/test-run/artefak atau bukti sistem aktual.");
-      scenarioTest={status:valid?"passed":"failed",agents:tests};
-      if(!valid) blockers.push("Uji skenario independen AI Auditor tidak lulus untuk seluruh 13 agen; setiap hasil wajib memiliki input, tindakan uji, expected, observed, dan verdict passed.");
+      blockers.push("Uji skenario AI Auditor adalah simulasi penalaran, bukan eksekusi independen. Audit tidak boleh PASSED tanpa log CI/test-run/artefak atau bukti sistem aktual.");
+      if(!structurallyComplete) blockers.push("Simulasi skenario tidak lengkap untuk seluruh 13 agen; setiap agen wajib memiliki input, tindakan, expected, observed, dan verdict.");
     } catch(error) {
       scenarioTest={status:"failed",agents:[],error:String(error?.message||error).slice(0,300)};
       blockers.push("Uji skenario independen AI Auditor gagal dijalankan atau hasilnya tidak valid: "+scenarioTest.error);
@@ -533,12 +532,23 @@ async function processRun(sql,id) {
       }
       if(!result.trim()) throw new Error("Agen tidak menghasilkan teks akhir.");
 
-      const initialQuantumQuality=assessAgentResult({status:"completed",result});
-      if (!initialQuantumQuality.passed) {
+      let quantumGate=assessAgentResult({status:"completed",result});
+      if (!quantumGate.passed) {
         result=await modelCall(systemPrompt,"PERBAIKAN GERBANG KUALITAS QUANTUM v3: hasil sebelumnya belum substantif. Lengkapi temuan, analisis, langkah konkret, risiko/kontrol, checklist atau template, dan data yang masih dibutuhkan. Jangan mengarang fakta atau sumber.\n\nInstruksi:\n"+taskPrompt+"\n\nHasil awal:\n"+result,1100);
-        const repairedQuantumQuality=assessAgentResult({status:"completed",result});
-        if (!repairedQuantumQuality.passed) throw new Error("Quantum quality gate gagal setelah perbaikan: "+repairedQuantumQuality.reasons.join("; "));
+        quantumGate=assessAgentResult({status:"completed",result});
+        if (!quantumGate.passed) throw new Error("Quantum quality gate gagal setelah perbaikan: "+quantumGate.reasons.join("; "));
       }
+      // Persist a per-agent gate decision. Model text is classified as analysis,
+      // not as executed work, unless a separately verified execution proof exists.
+      await sql`INSERT INTO agent_audit_events(actor,action,detail)
+        VALUES ('quantum-engine-v3','quantum-agent-quality-gate',${JSON.stringify({
+          runId:String(id),agentSlug:step.agent_slug,attempt:Number(step.attempt_count||1),
+          status:quantumGate.passed?"quality_passed":"quality_failed",
+          score:quantumGate.score,reasons:quantumGate.reasons,
+          workType:quantumGate.executionVerified?"verified_execution":"model_analysis",
+          executionVerified:quantumGate.executionVerified,
+          characterCount:quantumGate.characterCount,wordCount:quantumGate.wordCount
+        })})`;
       if (researchBundle && researchBundle.sources.length) {
         for (let sourceIndex=0; sourceIndex<researchBundle.sources.length; sourceIndex++) {
           const source=researchBundle.sources[sourceIndex];
@@ -561,7 +571,7 @@ async function processRun(sql,id) {
     } catch (e) {
       const failure = String(e?.message || "Agent failed").slice(0,500);
       const transient = /HTTP (?:408|425|429|5\d\d)|timeout|timed out|fetch failed|network|temporar|overloaded|rate.?limit|quota/i.test(failure);
-      const retryable = (transient || /Quantum quality gate gagal/i.test(failure)) && Number(step.attempt_count || 0) < 2 && !(await isStopped(sql));
+      const retryable = (transient || /Quantum quality gate gagal|tidak menghasilkan teks akhir|hasil kosong|JSON|parse/i.test(failure)) && Number(step.attempt_count || 0) < 2 && !(await isStopped(sql));
       await sql`UPDATE director_run_steps SET status=${retryable ? "queued" : "failed"},error=${failure},updated_at=now() WHERE id=${String(step.id)} AND status='running'`;
       await sql`INSERT INTO agent_audit_events(actor,action,detail)
         VALUES (${step.agent_slug},${retryable ? 'director-agent-retry-queued' : 'director-agent-failed'},${"Agen "+(retryable ? "akan dicoba ulang" : "gagal setelah percobaan yang diizinkan")+" pada run #"+id+": "+failure.slice(0,180)})`;
@@ -610,7 +620,9 @@ async function processRun(sql,id) {
     } catch(quantumError) {
       quantumScenarios={status:"needs_review",scenarios:[],selected:null,note:"Simulasi Quantum v3 belum lolos validasi: "+String(quantumError?.message||quantumError).slice(0,240)};
     }
-    const quantumStatus=quantumQuality.failed===0 && quantumScenarios.status==="passed" ? "passed" : "needs_review";
+    const allThirteenPassed=quantumQuality.total===AGENTS.length && quantumQuality.passed===AGENTS.length && quantumQuality.failed===0;
+    const quantumStatus=allThirteenPassed && quantumQuality.executionVerifiedCount===AGENTS.length && quantumScenarios.status==="passed"
+      ? "passed" : allThirteenPassed ? "quality_passed_execution_unverified" : "needs_review";
     await sql`INSERT INTO agent_audit_events(actor,action,detail)
       VALUES ('quantum-engine-v3','quantum-analysis-completed',${JSON.stringify({runId:String(id),status:quantumStatus,quality:{total:quantumQuality.total,passed:quantumQuality.passed,failed:quantumQuality.failed,evidenceLinkedAgents:quantumQuality.evidenceLinkedAgents,averageScore:quantumQuality.averageScore},scenarios:quantumScenarios.scenarios,selected:quantumScenarios.selected?.kind||null,note:quantumScenarios.note})})`;
     const apkFacts=/\b(apk|aab|android)\b/i.test(String(finalizer.instruction||""))?await apkStatusText().catch(()=>""):"";
