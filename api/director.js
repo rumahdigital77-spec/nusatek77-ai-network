@@ -455,10 +455,19 @@ async function processRun(sql,id) {
   try {
     const results=await sql`SELECT a.name AS agent_name,s.result FROM director_run_steps s
       JOIN agent_registry a ON a.slug=s.agent_slug WHERE s.run_id=${String(id)} AND s.status='completed' ORDER BY s.id`;
+    const auditInput=results.map(x=>"### "+x.agent_name+" ["+x.agent_slug+"]\\n"+String(x.result||"").slice(0,5000)).join("\\n\\n");
+    const auditResult=await modelCall(
+      "Anda adalah AI Auditor NUSATEK 77. Wajib audit setiap run sebelum laporan Owner. Periksa klaim tanpa bukti, angka internal yang tidak tersedia, sumber tanpa tautan/tanggal, konflik, privasi, keamanan, dan kesimpulan berlebihan. Jangan menganggap klaim benar hanya karena model menyatakannya. Balas JSON valid saja: {\\\"decision\\\":\\\"pass|needs_revision|blocked\\\",\\\"blockers\\\":[...],\\\"warnings\\\":[...],\\\"checks\\\":[...]}. Pass hanya jika tidak ada blocker kritis. Jika bukti tidak cukup, pilih needs_revision.",
+      "Instruksi Owner: "+finalizer.instruction+"\\n\\nHasil agen untuk diaudit:\\n"+auditInput,
+      650
+    );
+    let auditStatus="needs_revision";
+    try { const parsed=JSON.parse(extractJsonObject(auditResult)); if(parsed.decision==="blocked")auditStatus="blocked"; else if(parsed.decision==="pass"&&Array.isArray(parsed.blockers)&&parsed.blockers.length===0)auditStatus="passed"; } catch {}
+    await sql`INSERT INTO director_run_audits(run_id,status,result) VALUES (${String(id)},${auditStatus},${auditResult}) ON CONFLICT(run_id) DO UPDATE SET status=EXCLUDED.status,result=EXCLUDED.result,updated_at=now()`;
     const apkFacts=/\b(apk|aab|android)\b/i.test(String(finalizer.instruction||""))?await apkStatusText().catch(()=>""):"";
     let report=await modelCall(
       "Anda adalah AI Director NUSATEK 77 dan penanggung jawab akurasi laporan Owner. Gunakan hanya instruksi Owner dan hasil agen pada run ini sebagai bukti. Jangan mengarang fakta, angka, tanggal, status, uji, persetujuan, penerapan skill, koneksi database, aktivitas scheduler, atau hasil deployment. Bedakan secara tegas: FAKTA TERVERIFIKASI (ada bukti eksplisit dalam hasil run), LAPORAN SEBELUMNYA (hanya disebut sebagai riwayat dan belum diverifikasi ulang), ANALISIS, ASUMSI, dan BELUM TERSEDIA. Jangan mengubah laporan atau artefak terdahulu, dan jangan menyatakan memori/skill diterapkan hanya karena dokumen dibuat. Status skill hanya boleh disebut APPLIED jika hasil run memuat bukti eksplisit persetujuan Owner dan penerapan ke runtime; jika tidak, tulis PENDING/UNVERIFIED. Status pengujian hanya PASSED jika hasil memuat langkah uji, hasil aktual, dan bukti; jika tidak, tulis NOT TESTED atau UNVERIFIED. Jangan menyatakan semua agen aktif/berhasil jika tidak ada hasil masing-masing agen pada run ini. Untuk Android, jangan menyatakan APK/AAB berhasil dibuat tanpa artefak build dan hasil pemeriksaan yang eksplisit. Jangan menyimpulkan fitur website sudah aktif hanya dari rekomendasi atau kode yang belum diuji/deploy. Jangan membuat estimasi anggaran, persentase, level kemampuan, atau timeline yang tidak didukung sumber. Jika bukti tidak cukup, nyatakan keterbatasan dengan jelas. Gunakan bahasa Indonesia yang langsung, objektif, dan dapat diaudit.",
-      "Instruksi Owner:\n"+finalizer.instruction+(apkFacts?"\n\nFAKTA SISTEM TERVERIFIKASI (boleh dipakai sebagai bukti; jangan menyatakan APK tidak ada jika fakta ini menyatakan tersedia):\n"+apkFacts:"")+"\n\nHasil agen pada run ini (sumber utama laporan):\n"+
+      "Instruksi Owner:\n"+finalizer.instruction+"\n\nHASIL PEMERIKSAAN AI AUDITOR ("+auditStatus+"):\n"+auditResult+(apkFacts?"\n\nFAKTA SISTEM TERVERIFIKASI (boleh dipakai sebagai bukti; jangan menyatakan APK tidak ada jika fakta ini menyatakan tersedia):\n"+apkFacts:"")+"\n\nHasil agen pada run ini (sumber utama laporan):\n"+
       results.map(x=>"### "+x.agent_name+"\n"+(results.length>6?String(x.result||"").slice(0,1500):x.result)).join("\n\n")+
       "\n\nBuat laporan dengan struktur wajib berikut:\n"+
       "1. Ringkasan Eksekutif — simpulkan hanya hal yang didukung bukti run ini.\n"+
@@ -469,6 +478,7 @@ async function processRun(sql,id) {
       "6. Risiko dan Data yang Belum Tersedia.\n"+
       "7. Rekomendasi Prioritas — langkah yang aman, terukur, dan tidak mengubah sistem secara fundamental.\n"+
       "8. Langkah Berikutnya — tindakan, penanggung jawab, serta kriteria selesai; jangan mengarang tenggat.\n"+
+      "9. Pemeriksaan AI Auditor — cantumkan keputusan dan blocker secara eksplisit; jika status bukan passed, nyatakan laporan belum lolos audit dan jangan menyarankan penyimpanan ke memori agen.\n"+
       "Akhiri dengan satu status yang jujur: SELESAI TERVERIFIKASI, SELESAI SEBAGIAN, atau EVALUASI SELESAI — VERIFIKASI/PENERAPAN MASIH TERTUNDA. Jangan memilih status selesai terverifikasi tanpa bukti end-to-end.",
       1200
     );
