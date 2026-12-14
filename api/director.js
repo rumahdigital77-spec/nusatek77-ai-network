@@ -3,6 +3,7 @@ import { neon } from "@neondatabase/serverless";
 import { authorized } from "../lib/owner-auth.js";
 import { apkStatusText } from "../lib/apk.js";
 import { optimizeAgentSequence, quantumInspiredOptimizerInfo } from "../lib/quantum-inspired.js";
+import { QUANTUM_ENGINE_INFO, assessAgentResult, evaluateAgentResults, validateAndRankScenarios } from "../lib/quantum-engine.js";
 import { runResearchPilot } from "../lib/research-tools.js";
 
 const MODEL = "Free AI Failover (Groq → Gemini → OpenRouter)";
@@ -365,7 +366,7 @@ async function createRun(sql,instruction,documentIds=[],transientContext="",mode
     tasks.splice(0, tasks.length, ...optimizedTasks);
     for (const t of tasks) await sql`INSERT INTO director_run_steps(run_id,agent_slug,instruction,status)
       VALUES (${String(run.id)},${t.agentSlug},${t.instruction},'queued')`;
-    await sql`UPDATE director_runs SET status=${runMode==='plan'?'planning':'running'},run_mode=${runMode},plan=${JSON.stringify({tasks,planner:"AI Director",optimizer:quantumInspiredOptimizerInfo,optimizerInputCount:originalTaskCount})}::jsonb,source_context=${sourceContext},source_document_ids=${JSON.stringify(attached.map(d=>String(d.id)))}::jsonb,updated_at=now() WHERE id=${String(run.id)}`;
+    await sql`UPDATE director_runs SET status=${runMode==='plan'?'planning':'running'},run_mode=${runMode},plan=${JSON.stringify({tasks,planner:"AI Director",optimizer:quantumInspiredOptimizerInfo,quantumEngine:QUANTUM_ENGINE_INFO,optimizerInputCount:originalTaskCount})}::jsonb,source_context=${sourceContext},source_document_ids=${JSON.stringify(attached.map(d=>String(d.id)))}::jsonb,updated_at=now() WHERE id=${String(run.id)}`;
     await sql`INSERT INTO agent_messages(run_id,from_agent_slug,to_agent_slug,message)
       VALUES (${String(run.id)},'ai-director','ai-director',${"Rencana delegasi dibuat untuk "+tasks.length+" agen."})`;
     await sql`INSERT INTO agent_audit_events(actor,action,detail)
@@ -529,6 +530,12 @@ async function processRun(sql,id) {
       }
       if(!result.trim()) throw new Error("Agen tidak menghasilkan teks akhir.");
 
+      const initialQuantumQuality=assessAgentResult({status:"completed",result});
+      if (!initialQuantumQuality.passed) {
+        result=await modelCall(systemPrompt,"PERBAIKAN GERBANG KUALITAS QUANTUM v3: hasil sebelumnya belum substantif. Lengkapi temuan, analisis, langkah konkret, risiko/kontrol, checklist atau template, dan data yang masih dibutuhkan. Jangan mengarang fakta atau sumber.\n\nInstruksi:\n"+taskPrompt+"\n\nHasil awal:\n"+result,1100);
+        const repairedQuantumQuality=assessAgentResult({status:"completed",result});
+        if (!repairedQuantumQuality.passed) throw new Error("Quantum quality gate gagal setelah perbaikan: "+repairedQuantumQuality.reasons.join("; "));
+      }
       if (researchBundle && researchBundle.sources.length) {
         for (let sourceIndex=0; sourceIndex<researchBundle.sources.length; sourceIndex++) {
           const source=researchBundle.sources[sourceIndex];
@@ -551,7 +558,7 @@ async function processRun(sql,id) {
     } catch (e) {
       const failure = String(e?.message || "Agent failed").slice(0,500);
       const transient = /HTTP (?:408|425|429|5\d\d)|timeout|timed out|fetch failed|network|temporar|overloaded|rate.?limit|quota/i.test(failure);
-      const retryable = transient && Number(step.attempt_count || 0) < 2 && !(await isStopped(sql));
+      const retryable = (transient || /Quantum quality gate gagal/i.test(failure)) && Number(step.attempt_count || 0) < 2 && !(await isStopped(sql));
       await sql`UPDATE director_run_steps SET status=${retryable ? "queued" : "failed"},error=${failure},updated_at=now() WHERE id=${String(step.id)} AND status='running'`;
       await sql`INSERT INTO agent_audit_events(actor,action,detail)
         VALUES (${step.agent_slug},${retryable ? 'director-agent-retry-queued' : 'director-agent-failed'},${"Agen "+(retryable ? "akan dicoba ulang" : "gagal setelah percobaan yang diizinkan")+" pada run #"+id+": "+failure.slice(0,180)})`;
@@ -585,6 +592,24 @@ async function processRun(sql,id) {
       JOIN agent_registry a ON a.slug=s.agent_slug WHERE s.run_id=${String(id)} ORDER BY s.id`;
     const audit=await auditRun(sql,id,finalizer.instruction,results);
     const auditStatus=audit.status,auditResult=audit.result;
+    const quantumSourceRows=await sql\`SELECT title,publisher,published_at,url,summary FROM director_research_sources WHERE run_id=\${String(id)} ORDER BY id\`;
+    const quantumQuality=evaluateAgentResults(results,quantumSourceRows);
+    let quantumScenarios={status:"needs_review",scenarios:[],selected:null,note:"Simulasi skenario belum berhasil divalidasi."};
+    try {
+      const eligibleAgents=quantumQuality.agents.filter(agent=>agent.passed).map(agent=>agent.agentSlug);
+      const sourceUrls=quantumSourceRows.map(source=>source.url).filter(Boolean);
+      const scenarioRaw=await modelCall(
+        "Anda adalah simulator skenario Quantum Intelligence Engine NUSATEK 77. Buat tepat tiga simulasi: best, worst, realistic. Ini HIPOTESIS, bukan fakta/prediksi pasti. Gunakan hanya temuan hasil agen. Jangan mengarang data/sumber/aktivitas eksternal. Tiap skenario wajib memiliki kind, title, outcome, trigger, assumptions (minimal 1), risks (minimal 1), mitigations (minimal 1), evidenceAgentSlugs (hanya slug agen dengan hasil substantif), sourceUrls (hanya URL dari daftar sumber run; boleh kosong). JSON: {\"scenarios\":[{\"kind\":\"best|worst|realistic\",\"title\":\"...\",\"outcome\":\"...\",\"trigger\":\"...\",\"assumptions\":[\"...\"],\"risks\":[\"...\"],\"mitigations\":[\"...\"],\"evidenceAgentSlugs\":[\"slug\"],\"sourceUrls\":[\"url\"]}]}.",
+        "Instruksi Owner:\\n"+finalizer.instruction+"\\n\\nSlug agen yang boleh dirujuk: "+JSON.stringify(eligibleAgents)+"\\nURL sumber yang benar-benar tersimpan: "+JSON.stringify(sourceUrls)+"\\n\\nHasil agen:\\n"+results.map(x=>"### "+x.agent_slug+" ["+x.status+"]\\n"+String(x.result||"").slice(0,1800)).join("\\n\\n"),
+        1500
+      );
+      quantumScenarios=validateAndRankScenarios(JSON.parse(extractJsonObject(scenarioRaw)),{agentSlugs:eligibleAgents,sourceUrls});
+    } catch(quantumError) {
+      quantumScenarios={status:"needs_review",scenarios:[],selected:null,note:"Simulasi Quantum v3 belum lolos validasi: "+String(quantumError?.message||quantumError).slice(0,240)};
+    }
+    const quantumStatus=quantumQuality.failed===0 && quantumScenarios.status==="passed" ? "passed" : "needs_review";
+    await sql\`INSERT INTO agent_audit_events(actor,action,detail)
+      VALUES ('quantum-engine-v3','quantum-analysis-completed',\${JSON.stringify({runId:String(id),status:quantumStatus,quality:{total:quantumQuality.total,passed:quantumQuality.passed,failed:quantumQuality.failed,evidenceLinkedAgents:quantumQuality.evidenceLinkedAgents,averageScore:quantumQuality.averageScore},scenarios:quantumScenarios.scenarios,selected:quantumScenarios.selected?.kind||null,note:quantumScenarios.note})})\`;
     const apkFacts=/\b(apk|aab|android)\b/i.test(String(finalizer.instruction||""))?await apkStatusText().catch(()=>""):"";
     let report=await modelCall(
       "Anda adalah AI Director NUSATEK 77 dan penanggung jawab akurasi laporan Owner. Gunakan hanya instruksi Owner dan hasil agen pada run ini sebagai bukti. Jangan mengarang fakta, angka, tanggal, status, uji, persetujuan, penerapan skill, koneksi database, aktivitas scheduler, atau hasil deployment. Bedakan secara tegas: FAKTA TERVERIFIKASI (ada bukti eksplisit dalam hasil run), LAPORAN SEBELUMNYA (hanya disebut sebagai riwayat dan belum diverifikasi ulang), ANALISIS, ASUMSI, dan BELUM TERSEDIA. Jangan mengubah laporan atau artefak terdahulu, dan jangan menyatakan memori/skill diterapkan hanya karena dokumen dibuat. Status skill hanya boleh disebut APPLIED jika hasil run memuat bukti eksplisit persetujuan Owner dan penerapan ke runtime; jika tidak, tulis PENDING/UNVERIFIED. Status pengujian hanya PASSED jika hasil memuat langkah uji, hasil aktual, dan bukti; jika tidak, tulis NOT TESTED atau UNVERIFIED. Jangan menyatakan semua agen aktif/berhasil jika tidak ada hasil masing-masing agen pada run ini. Untuk Android, jangan menyatakan APK/AAB berhasil dibuat tanpa artefak build dan hasil pemeriksaan yang eksplisit. Jangan menyimpulkan fitur website sudah aktif hanya dari rekomendasi atau kode yang belum diuji/deploy. Jangan membuat estimasi anggaran, persentase, level kemampuan, atau timeline yang tidak didukung sumber. Jika bukti tidak cukup, nyatakan keterbatasan dengan jelas. Gunakan bahasa Indonesia yang langsung, objektif, dan dapat diaudit.",
@@ -603,7 +628,15 @@ async function processRun(sql,id) {
       "Akhiri dengan satu status yang jujur: SELESAI TERVERIFIKASI, SELESAI SEBAGIAN, atau EVALUASI SELESAI — VERIFIKASI/PENERAPAN MASIH TERTUNDA. Jangan memilih status selesai terverifikasi tanpa bukti end-to-end.",
       1200
     );
-    report+="\n\n## Lampiran lengkap — hasil setiap agen\n\n"+results.map(x=>"### "+x.agent_name+"\n"+String(x.result||"")).join("\n\n");
+    report+="\n\n## Quantum Intelligence Engine v3 — "+quantumStatus.toUpperCase()+"\n"+
+      "- Engine: "+QUANTUM_ENGINE_INFO.name+" v"+QUANTUM_ENGINE_INFO.version+"\n"+
+      "- Kualitas hasil agen: "+quantumQuality.passed+"/"+quantumQuality.total+" substantif; "+quantumQuality.failed+" perlu perbaikan.\n"+
+      "- Agen dengan referensi sumber run: "+quantumQuality.evidenceLinkedAgents+"/"+quantumQuality.total+".\n"+
+      "- Skor kualitas rata-rata: "+quantumQuality.averageScore+"/100.\n"+
+      "- Validasi simulasi best/worst/realistic: "+quantumScenarios.status+".\n"+
+      "- Pilihan berbasis bukti: "+(quantumScenarios.selected?quantumScenarios.selected.title+" ("+quantumScenarios.selected.kind+")":"TIDAK ADA — tidak ada alternatif yang lolos validasi.")+"\n"+
+      "- Catatan: simulasi adalah hipotesis; tidak menjalankan tindakan dan tidak menggantikan persetujuan Owner. "+quantumScenarios.note+"\n\n"+
+      "### Rincian simulasi skenario\n"+(quantumScenarios.scenarios.length?quantumScenarios.scenarios.map(s=>"#### "+s.kind.toUpperCase()+" — "+s.title+"\nHasil: "+s.outcome+"\nPemicu: "+s.trigger+"\nAsumsi: "+s.assumptions.join("; ")+"\nRisiko: "+s.risks.join("; ")+"\nMitigasi: "+s.mitigations.join("; ")+"\nRujukan agen: "+s.evidenceAgentSlugs.join(", ")+"\nRujukan sumber: "+(s.sourceUrls.join(", ")||"Tidak ada sumber web tersimpan")).join("\n\n"):"Belum ada skenario valid.")+"\n\n## Lampiran lengkap — hasil setiap agen\n\n"+results.map(x=>"### "+x.agent_name+"\n"+String(x.result||"")).join("\n\n");
     if (apkFacts) report="## FAKTA SISTEM — STATUS APK (dibaca langsung oleh sistem, bukan karangan model)\n"+apkFacts+"\n\nUnduh APK: tombol \"Unduh APK\" di menu AI Agents atau /api/apk?download=1\n\n---\n\n"+report;
     if (await isStopped(sql)) { await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id); }
     await sql`UPDATE director_runs SET status='completed',report=${report},error=NULL,source_context='',updated_at=now() WHERE id=${String(id)} AND status='synthesizing'`;
