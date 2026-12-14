@@ -19,7 +19,7 @@ const goodResult = [
 ].join("\n");
 
 test("Quantum Engine reports version 3 and requires Owner approval", () => {
-  assert.equal(QUANTUM_ENGINE_INFO.version, "3.0.0");
+  assert.equal(QUANTUM_ENGINE_INFO.version, "3.1.0");
   assert.equal(QUANTUM_ENGINE_INFO.ownerApprovalRequired, true);
 });
 
@@ -68,4 +68,24 @@ test("scenario engine fails closed when no valid agent evidence exists", () => {
   const ranked = validateAndRankScenarios({scenarios},{agentSlugs:[],sourceUrls:[]});
   assert.equal(ranked.status,"needs_review");
   assert.equal(ranked.selected,null);
+});
+
+
+test("Quantum v3.1 caps unverified execution scores", () => {
+  const result = assessAgentResult({status:"completed",result:goodResult});
+  assert.equal(result.executionVerified,false);
+  assert.ok(result.score<=89);
+});
+
+test("model-authored scenario without independent execution proof remains needs_review", () => {
+  const scenarios=["best","worst","realistic"].map(kind=>({
+    kind,title:kind,outcome:"Outcome",trigger:"Trigger",assumptions:["Assumption"],
+    risks:["Risk"],mitigations:["Mitigation"],evidenceAgentSlugs:["researcher"],
+    sourceUrls:["https://source.example/a"]
+  }));
+  const result=validateAndRankScenarios({scenarios},{
+    agentSlugs:["researcher"],sourceUrls:["https://source.example/a"]
+  });
+  assert.equal(result.status,"needs_review");
+  assert.equal(result.selected,null);
 });
