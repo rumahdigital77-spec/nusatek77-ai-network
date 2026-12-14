@@ -47,7 +47,7 @@ function toDateOnly(value) {
 
 async function ensureSchema(sql) {
   await sql`CREATE TABLE IF NOT EXISTS director_run_audits (
-    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, run_id bigint NOT NULL UNIQUE REFERENCES director_runs(id),
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, run_id bigint NOT NULL UNIQUE,
     status text NOT NULL DEFAULT 'needs_revision', result text NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
   )`;
