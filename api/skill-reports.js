@@ -83,6 +83,10 @@ async function ensureSchema(sql) {
     updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE(agent_slug,version)
   )`;
   await sql`CREATE INDEX IF NOT EXISTS agent_applied_skills_agent_idx ON agent_applied_skills(agent_slug,approved_at DESC)`;
+  await sql`CREATE TABLE IF NOT EXISTS agent_skill_version_history (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, agent_slug text NOT NULL, agent_name text NOT NULL, skill_name text NOT NULL, version text NOT NULL, parent_version text, artifact_hash text NOT NULL, artifact_content text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(agent_slug,version))`;
+  await sql`CREATE TABLE IF NOT EXISTS agent_skill_version_events (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, agent_slug text NOT NULL, version text NOT NULL, event_type text NOT NULL, actor text NOT NULL DEFAULT 'system', evidence jsonb NOT NULL DEFAULT '{}'::jsonb, created_at timestamptz NOT NULL DEFAULT now())`;
+  await sql`INSERT INTO agent_skill_version_history(agent_slug,agent_name,skill_name,version,artifact_hash,artifact_content) SELECT DISTINCT ON(agent_slug,version) agent_slug,agent_name,skill_name,version,md5(artifact_content),artifact_content FROM agent_skill_reports WHERE COALESCE(artifact_content,'')<>'' ORDER BY agent_slug,version,updated_at DESC ON CONFLICT(agent_slug,version) DO NOTHING`;
+
   await sql`ALTER TABLE agent_applied_skills ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true`;
   await sql`ALTER TABLE agent_applied_skills ADD COLUMN IF NOT EXISTS revoked_at timestamptz`;
   await sql`ALTER TABLE agent_skill_reports ADD COLUMN IF NOT EXISTS parent_version text`;
@@ -165,6 +169,7 @@ export default async function handler(req, res) {
       if (!sameOrigin(req)) return res.status(403).json({ error: "Permintaan harus berasal dari situs NUSATEK." });
       const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
       if (body.action === "delete_skill_report" || body.action === "delete_skill_reports_by_date") {
+        return res.status(409).json({ error: "Arsip skill dikunci permanen. Upgrade membuat versi baru dan tidak boleh menghapus versi atau riwayat lama." });
         return res.status(409).json({ error: "Arsip skill bersifat permanen. Upgrade membuat versi baru; versi lama dan riwayat tim tidak dapat dihapus." });
         if (body.confirm !== "DELETE_SKILL_REPORTS") return res.status(400).json({ error: "Konfirmasi penghapusan tidak valid." });
         let removed;
@@ -234,6 +239,8 @@ export default async function handler(req, res) {
         } catch (error) { evidence.error = String(error?.message || error).slice(0,300); evidence.executedAt = new Date().toISOString(); }
         const status = evidence.overall === "passed" ? "passed" : "failed";
         await sql`UPDATE agent_skill_reports SET test_status=${status},artifact_hash=${hash},test_evidence=${JSON.stringify(evidence)}::jsonb,updated_at=now() WHERE id=${id}`;
+        await sql`INSERT INTO agent_skill_version_history(agent_slug,agent_name,skill_name,version,artifact_hash,artifact_content) VALUES (${row.agent_slug},${row.agent_name},${row.skill_name},${row.version},${hash},${row.artifact_content}) ON CONFLICT(agent_slug,version) DO NOTHING`;
+        await sql`INSERT INTO agent_skill_version_events(agent_slug,version,event_type,actor,evidence) VALUES (${row.agent_slug},${row.version},${"skill_test_"+"${status}"},${"owner"},${JSON.stringify(evidence)}::jsonb)`;
         return res.status(200).json({ success: true, test_status: status, evidence, message: status==="passed" ? "Uji tiga skenario independen lulus." : "Uji gagal. Perbaiki dengan versi baru; versi lama tetap tersimpan." });
       }
       if (body.action === "approve_apply_skill") {
