@@ -401,7 +401,7 @@ async function auditRun(sql,id,instruction,items) {
   if(upgrade && completed.length===13) {
     try {
       const rawTests=await modelCall(
-        "Anda AI Auditor independen NUSATEK 77. Jangan menilai dari panjang atau kerapian laporan. Uji kegunaan setiap artefak dengan menjalankan satu skenario kerja konkret per agen. Ikuti langkah pada artefak, hasilkan observed output sendiri, bandingkan dengan expected, lalu beri verdict. Balas JSON valid: {\\"agents\\":[{\\"agentSlug\\":string,\\"scenario\\":string,\\"input\\":string,\\"actions\\":string,\\"expected\\":string,\\"observed\\":string,\\"verdict\\":\\"passed\\"|\\"failed\\"}]}. Satu item untuk masing-masing dari 13 slug; jangan mengarang hasil uji eksternal atau mengaku menjalankan kode/build.",
+        'Anda AI Auditor independen NUSATEK 77. Jangan menilai dari panjang atau kerapian laporan. Uji kegunaan setiap artefak dengan menjalankan satu skenario kerja konkret per agen. Ikuti langkah pada artefak, hasilkan observed output sendiri, bandingkan dengan expected, lalu beri verdict. Balas JSON valid: {"agents":[{"agentSlug":string,"scenario":string,"input":string,"actions":string,"expected":string,"observed":string,"verdict":"passed"|"failed"}]}. Satu item untuk masing-masing dari 13 slug; jangan mengarang hasil uji eksternal atau mengaku menjalankan kode/build.',
         "Jalankan uji skenario berikut untuk setiap hasil agen.\n\n"+items.map(x=>"### "+x.agent_slug+"\n"+String(x.result||"").slice(0,2600)).join("\n\n"),
         1800
       );
