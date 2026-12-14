@@ -7,7 +7,12 @@ export default async function handler(req, res) {
   if (req.query?.mode === "social") return socialHandler(req, res);
   if (req.query?.mode === "version") {
     res.setHeader("Content-Type", "application/json; charset=utf-8");
-    return res.status(200).json({ version: "0.5.0", commit: String(process.env.VERCEL_GIT_COMMIT_SHA || "local").slice(0, 7), environment: process.env.VERCEL_ENV || "deployment" });
+    return res.status(200).json({
+      version: "0.6.0",
+      release: "skill-governance-and-scheduler-correction",
+      commit: String(process.env.VERCEL_GIT_COMMIT_SHA || "local").slice(0, 7),
+      environment: process.env.VERCEL_ENV || "deployment"
+    });
   }
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
