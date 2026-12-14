@@ -223,7 +223,7 @@ export default async function handler(req, res) {
       if (body.action === "test_skill") {
         const id = String(body.id || "");
         if (!/^\\d+$/.test(id)) return res.status(400).json({ error: "ID laporan tidak valid." });
-        const [row] = await sql`SELECT id,agent_name,skill_name,version,artifact_content FROM agent_skill_reports WHERE id=${id}`;
+        const [row] = await sql`SELECT id,agent_slug,agent_name,skill_name,version,artifact_content FROM agent_skill_reports WHERE id=${id}`;
         if (!row || !String(row.artifact_content || "").trim()) return res.status(404).json({ error: "Artefak skill tidak ditemukan." });
         const hash = createHash("sha256").update(String(row.artifact_content)).digest("hex");
         let evidence = { mode: "independent_scenario_simulation", overall: "failed", cases: [], artifactHash: hash };
