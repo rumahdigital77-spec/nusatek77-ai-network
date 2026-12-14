@@ -546,6 +546,13 @@ export default async function handler(req,res) {
       await sql`INSERT INTO agent_audit_events(actor,action,detail) VALUES ('owner','director-delete-run',${"Owner menghapus permanen run #"+body.runId})`;
       return res.status(200).json({success:true,deleted:true,runId:String(body.runId)});
     }
+    if (body.action==="approve-execute") {
+      if (!/^[0-9]+$/.test(String(body.runId||""))) return res.status(400).json({error:"runId tidak valid"});
+      const updated=await sql`UPDATE director_runs SET run_mode='execute',status='running',updated_at=now() WHERE id=${String(body.runId)} AND run_mode='plan' AND status='planning' RETURNING id`;
+      if (!updated.length) return res.status(409).json({error:"Rencana tidak tersedia atau sudah diproses."});
+      await sql`INSERT INTO agent_audit_events(actor,action,detail) VALUES ('owner','director-plan-approved',${'Owner menyetujui eksekusi rencana run #'+body.runId})`;
+      return res.status(200).json(await loadRun(sql,body.runId));
+    }
     if (body.action==="process") {
       if (!body.runId) return res.status(400).json({error:"runId is required"});
       return res.status(200).json(await processRun(sql,body.runId));
