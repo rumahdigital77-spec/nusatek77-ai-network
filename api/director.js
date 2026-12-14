@@ -413,7 +413,10 @@ async function auditRun(sql,id,instruction,items) {
       const parsedTests=JSON.parse(extractJsonObject(rawTests));
       const tests=Array.isArray(parsedTests.agents)?parsedTests.agents:[];
       const bySlug=new Map(tests.map(x=>[x.agentSlug,x]));
-      const valid=tests.length===13 && items.every(x=>{const t=bySlug.get(x.agent_slug);return t&&t.scenario&&t.input&&t.actions&&t.expected&&t.observed&&t.verdict==="passed";});
+      const structurallyComplete=tests.length===13 && items.every(x=>{const t=bySlug.get(x.agent_slug);return t&&t.scenario&&t.input&&t.actions&&t.expected&&t.observed&&t.verdict==="passed";});
+      // AI-generated expected/observed fields are a reasoning simulation, not an independent test execution.
+      scenarioTest={status:structurallyComplete?"model_simulated_not_executed":"failed",agents:tests,executionEvidence:null};
+      blockers.push("Uji skenario buatan AI Auditor bukan eksekusi independen. Audit hanya dapat PASSED jika ada log CI/test-run/artefak atau bukti sistem aktual.");
       scenarioTest={status:valid?"passed":"failed",agents:tests};
       if(!valid) blockers.push("Uji skenario independen AI Auditor tidak lulus untuk seluruh 13 agen; setiap hasil wajib memiliki input, tindakan uji, expected, observed, dan verdict passed.");
     } catch(error) {
