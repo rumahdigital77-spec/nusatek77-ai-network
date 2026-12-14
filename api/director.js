@@ -289,7 +289,8 @@ async function createRun(sql,instruction,documentIds=[],transientContext="") {
     const apkNote=/\b(apk|aab|android)\b/i.test(instruction)?await apkStatusText().catch(()=>""):"";
     const sourceContext=[[savedContext,String(transientContext||"")].filter(Boolean).join("\n\n").slice(0,25000),apkNote].filter(Boolean).join("\n\n");
     const roles=AGENTS.map(a=>({agentSlug:a[0],name:a[1],capability:a[2]}));
-    const wantsAll=/(?:semua|seluruh|all)\s+(?:ke-?)?(?:13\s+)?agen|\b(?:ke-?)?13\s+agen|all\s+(?:13\s+)?agents/i.test(instruction);
+    const wantsCapabilityUpgrade=/(?:upgrade|tingkatkan|perbarui|pembaruan)\s+(?:kemampuan|skill|kompetensi)|deep[ -]?learning|riset\s+mendalam|pembelajaran\s+mendalam|upgrade\s+seluruh\s+tim/i.test(instruction);
+    const wantsAll=wantsCapabilityUpgrade||/(?:semua|seluruh|all)\s+(?:ke-?)?(?:13\s+)?agen|\b(?:ke-?)?13\s+agen|all\s+(?:13\s+)?agents/i.test(instruction);
     const countRule=wantsAll
       ? "Owner meminta SEMUA agen bekerja: buat tepat 13 penugasan, satu untuk setiap agen pada daftar tanpa melewatkan satu pun. Setiap instruksi singkat (maksimal 300 karakter) dan spesifik pada peran agen tersebut."
       : "Buat 3–5 penugasan saling melengkapi (boleh kurang untuk tugas sederhana).";
@@ -316,6 +317,20 @@ async function createRun(sql,instruction,documentIds=[],transientContext="") {
       );
       tasks = parsePlan(repair);
       }
+    }
+    if (wantsCapabilityUpgrade) {
+      // Capability and skill upgrades always fan out to the fixed 13-agent roster.
+      // Each assignment is role-specific and preserves the Owner's evidence rules.
+      tasks=AGENTS.map(([slug,name,capability])=>({
+        agentSlug:slug,
+        instruction:(
+          "UPGRADE KEMAMPUAN DAN SKILL MENDALAM untuk peran "+name+" ("+capability+"). "+
+          "Pelajari ruang lingkup tugas inti, pecah menjadi 8-15 sub-pertanyaan, susun protokol riset Indonesia dan Inggris, targetkan minimal 20 query dan 10 sumber unik, baca isi sumber, verifikasi klaim penting dengan dua sumber independen, catat tanggal, konflik, ketidakpastian, dan sudut pandang berlawanan. "+
+          "Jangan mengarang pencarian, sumber, kutipan, tautan, atau hasil baca. Jika akses penelusuran web tidak tersedia dalam runtime, nyatakan TIDAK DILAKSANAKAN dan jangan mengklaim target query/sumber terpenuhi. "+
+          "Buat artefak skill versi baru yang operasional: SOP, checklist, template, metrik, test case, dan kriteria lulus; bandingkan dengan skill lama tanpa menghapusnya. "+
+          "Hanya susun draf; jangan menerapkan perubahan, mengirim, menghapus, membayar, atau menghubungi pihak luar. Menunggu persetujuan Owner. Instruksi Owner: "+instruction
+        ).slice(0,1800)
+      }));
     }
     if (wantsAll) {
       const have=new Set(tasks.map(t=>t.agentSlug));
