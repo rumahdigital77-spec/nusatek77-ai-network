@@ -49,6 +49,9 @@
   "functions": {
     "api/daily-learning.js": {
       "maxDuration": 60
+    },
+    "api/director.js": {
+      "maxDuration": 60
     }
   }
 }
