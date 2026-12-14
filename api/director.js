@@ -388,6 +388,9 @@ async function auditRun(sql,id,instruction,items) {
     if (sourceRows.length<10) blockers.push("Riset memiliki "+sourceRows.length+"/10 sumber unik yang berhasil dibaca.");
     const datedSources=sourceRows.filter(x=>x.published_at).length;
     if (datedSources<5) blockers.push("Hanya "+datedSources+"/5 sumber yang memiliki tanggal publikasi terdeteksi.");
+    const idSources=Number((metrics.match(/Sumber bahasa terdeteksi:\s*Indonesia (\d+)/i)||[])[1]||0);
+    const enSources=Number((metrics.match(/Inggris (\d+)/i)||[])[1]||0);
+    if(idSources<3 || enSources<3) blockers.push("Sumber berbahasa terdeteksi belum seimbang: Indonesia "+idSources+", Inggris "+enSources+"; minimal 3 masing-masing.");
     const domains=new Set(sourceRows.map(x=>{try{return new URL(x.url).hostname.replace(/^www\./,"")}catch{return ""}}).filter(Boolean));
     if (domains.size<5) blockers.push("Sumber riset terlalu terkonsentrasi pada "+domains.size+" domain; minimal 5 domain independen.");
   }
@@ -396,7 +399,7 @@ async function auditRun(sql,id,instruction,items) {
   let result="",status="failed";
   try {
     result=await modelCall(
-      "Anda adalah AI Auditor NUSATEK 77. Audit secara skeptis, bukan menyetujui otomatis. Balas JSON valid: {decision:'pass|needs_revision|blocked',blockers:[],warnings:[],checks:[{name,status:'passed|failed',evidence}]} . Pass hanya jika semua 13 agen memberi hasil substantif, Researcher benar-benar menjalankan 20 query dan membaca minimal 10 sumber unik dari minimal 5 domain, klaim penting ditautkan ke bukti, klaim kunci diverifikasi oleh dua sumber independen, tidak ada angka/fakta internal rekaan, dan setiap artefak memiliki SOP/checklist/template/test case/kriteria lulus. Jika satu syarat wajib gagal, jangan pass. Hasil yang hanya berupa rencana, template kosong, atau pernyataan 'belum tersedia' tanpa deliverable tidak lulus.",
+      "Anda adalah AI Auditor NUSATEK 77. Audit secara skeptis, bukan menyetujui otomatis. Balas JSON valid: {decision:'pass|needs_revision|blocked',blockers:[],warnings:[],checks:[{name,status:'passed|failed',evidence}]} . Pass hanya jika semua 13 agen memberi hasil substantif, Researcher menjalankan 20 query, membaca minimal 10 sumber unik dari minimal 5 domain, dan mendeteksi minimal 3 sumber berbahasa Indonesia serta 3 berbahasa Inggris, klaim penting ditautkan ke bukti, klaim kunci diverifikasi oleh dua sumber independen, tidak ada angka/fakta internal rekaan, dan setiap artefak memiliki SOP/checklist/template/test case/kriteria lulus. Jika satu syarat wajib gagal, jangan pass. Hasil yang hanya berupa rencana, template kosong, atau pernyataan 'belum tersedia' tanpa deliverable tidak lulus.",
       "Instruksi Owner: "+instruction+"\n\nHasil agen:\n"+auditInput+"\n\nSumber yang benar-benar dibaca Researcher:\n"+(sourceContext||"TIDAK ADA SUMBER")+"\n\nKualitas otomatis sebelum penilaian: "+JSON.stringify({upgrade,completed:completed.length,total:items.length,sourceCount:sourceRows.length,blockers})+"\n\nCantumkan blocker/warning yang benar-benar ada. Jangan mengubah fakta hasil otomatis.",
       900
     );
@@ -481,7 +484,7 @@ async function processRun(sql,id) {
         "\n\nDokumen Owner:\n"+(run.source_context||"Tidak ada dokumen terlampir.")+researchContext+sharedContext+
         "\n\nBatas data: aplikasi belum menghubungkan rekening, transaksi, CRM, atau sumber operasional lain. Jangan mengaku membaca data yang tidak dilampirkan. Jika relevan, gunakan sumber [S#] dan jelaskan bila tidak mendukung klaim.\n\nFORMAT HASIL WAJIB: 1) Ringkasan dan tujuan; 2) Temuan berbukti; 3) Analisis khusus peran; 4) Artefak operasional (SOP/checklist/template/rumus/contoh kerja); 5) Risiko dan kontrol; 6) Metrik/KPI; 7) 3 test case beserta expected result; 8) Data/prasyarat yang masih dibutuhkan. "+(isUpgrade?"Untuk upgrade skill, buat artefak yang bisa diuji dan dipakai berulang, bukan draft generik. Minimal 350 karakter substantif.":"Berikan langkah konkret sesuai tugas dan jangan membuat tabel kosong.")+"\n\nDELIVERABLE KHUSUS PERAN:\n"+roleSpecific;
       if(step.agent_slug==="researcher" && researchBundle) {
-        taskPrompt += "\n\nRESEARCHER WAJIB: rangkum 8-15 sub-pertanyaan; laporkan query dijalankan/berhasil; buat matriks minimal 5 klaim utama dengan sumber [S#]; untuk klaim kunci, cocokkan dua sumber independen dan jelaskan jika tidak bisa diverifikasi; cantumkan tanggal/penerbit/link, konflik, keterbatasan, dan kesimpulan berbasis bukti. Jangan menulis seolah-olah 20 query berhasil jika metadata alat menunjukkan sebaliknya.";
+        taskPrompt += "\n\nRESEARCHER WAJIB: rangkum 8-15 sub-pertanyaan; laporkan query dijalankan/berhasil; buat matriks minimal 5 klaim utama dengan sumber [S#]; pastikan minimal 3 sumber benar-benar berbahasa Indonesia dan 3 berbahasa Inggris; untuk klaim kunci, cocokkan dua sumber independen dan jelaskan jika tidak bisa diverifikasi; cantumkan tanggal/penerbit/link, konflik, keterbatasan, dan kesimpulan berbasis bukti. Jangan menulis seolah-olah 20 query berhasil jika metadata alat menunjukkan sebaliknya.";
       }
       let result=await modelCall(systemPrompt,taskPrompt,1000);
       if(isUpgrade && result.trim().length<350) {
@@ -494,6 +497,7 @@ async function processRun(sql,id) {
           "Sumber unik dibaca: "+researchBundle.sourceCount+"\n"+
           "Domain sumber unik: "+researchBundle.uniqueDomains+"\n"+
           "Sumber bertanggal: "+researchBundle.datedSources+"\n"+
+          "Sumber bahasa terdeteksi: Indonesia "+researchBundle.sourceLanguageCounts.indonesian+", Inggris "+researchBundle.sourceLanguageCounts.english+"\n"+
           "Cakupan: "+researchBundle.coverage+"\n"+
           "Kegagalan alat: "+(researchBundle.failures.length?researchBundle.failures.join(" | "):"Tidak ada yang tercatat");
       }
