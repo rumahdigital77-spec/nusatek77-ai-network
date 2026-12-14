@@ -452,7 +452,7 @@ async function processRun(sql,id) {
       let researchBundle=null;
       if (step.agent_slug==="researcher") {
         try { researchBundle=await runResearchPilot((step.instruction+" "+run.instruction).slice(0,420)); }
-        catch (researchError) { researchBundle={mode:"researcher_pilot",coverage:"tool_failed",queryCount:0,searchResultCount:0,pagesRead:0,datedSources:0,queries:[],sources:[],failures:[String(researchError?.message||"Alat riset gagal").slice(0,300)]}; }
+        catch (researchError) { researchBundle={mode:"researcher_evidence_v2",coverage:"tool_failed",queryCount:0,successfulQueries:0,searchResultCount:0,pagesRead:0,sourceCount:0,uniqueDomains:0,datedSources:0,sourceLanguageCounts:{indonesian:0,english:0,unknown:0},queries:[],sources:[],failures:[String(researchError?.message||"Alat riset gagal").slice(0,300)]}; }
       }
       if (researchBundle) for (const source of researchBundle.sources) {
         await sql`INSERT INTO director_research_sources(run_id,agent_slug,title,publisher,published_at,url,summary,claims)
