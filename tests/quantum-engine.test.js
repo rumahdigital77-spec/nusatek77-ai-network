@@ -36,14 +36,14 @@ test("quality gate accepts substantive operational output", () => {
 
 test("run evaluation maps source labels only to sources in this run", () => {
   const evaluated = evaluateAgentResults([
-    {agent_slug:"researcher",status:"completed",result:goodResult+"\nSumber [S1] dan https://source.example/a"}
+    {agent_slug:"business-analyst",status:"completed",result:goodResult+"\nSumber [S1] dan https://source.example/a"}
   ], [{url:"https://source.example/a"}]);
   assert.equal(evaluated.passed, 1);
   assert.equal(evaluated.evidenceLinkedAgents, 1);
   assert.deepEqual(evaluated.agents[0].sourceRefs, ["https://source.example/a"]);
 });
 
-test("scenario rank validates all three scenarios and prefers realistic when otherwise equal", () => {
+test("scenario simulation remains unverified without independent execution proof", () => {
   const scenarios = ["best","worst","realistic"].map(kind => ({
     kind, title:kind+" case", outcome:"Outcome based on the available agent report.",
     trigger:"Trigger: observed condition in the run.",
@@ -54,9 +54,9 @@ test("scenario rank validates all three scenarios and prefers realistic when oth
   const ranked = validateAndRankScenarios({scenarios},{
     agentSlugs:["researcher"],sourceUrls:["https://source.example/a"]
   });
-  assert.equal(ranked.status,"passed");
+  assert.equal(ranked.status,"needs_review");
   assert.equal(ranked.scenarios.length,3);
-  assert.equal(ranked.selected.kind,"realistic");
+  assert.equal(ranked.selected,null);
 });
 
 test("scenario engine fails closed when no valid agent evidence exists", () => {
