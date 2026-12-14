@@ -87,11 +87,7 @@ async function saveResult(sql, date, agent, version, result, error, parentVersio
         ${ok ? "stored_in_skill_registry" : "failed"},'not_tested',
         'draft_only_no_change_requested','not_applied',${summary},${ok ? String(result) : ""},
         '[]'::jsonb)
-      ON CONFLICT (report_date,agent_slug,version) DO UPDATE SET
-        learning_status=EXCLUDED.learning_status, artifact_status=EXCLUDED.artifact_status,
-        storage_status=EXCLUDED.storage_status, test_status=EXCLUDED.test_status,
-        approval_status=EXCLUDED.approval_status, application_status=EXCLUDED.application_status,
-        summary=EXCLUDED.summary, artifact_content=EXCLUDED.artifact_content, updated_at=now()`,
+      ON CONFLICT (report_date,agent_slug,version) DO NOTHING`,
     sql`INSERT INTO agent_learning_events(run_date,agent_slug,agent_name,status,detail)
       VALUES (${date},${slug},${name},${ok ? "completed" : "failed"},${ok ? "Skill draft tersimpan; menunggu pengujian dan persetujuan Owner." : String(error).slice(0,900)})`
   ]);
@@ -113,7 +109,7 @@ async function runDailyLearning(sql) {
     return { skipped: true, reason: "daily_run_already_claimed_or_completed", ...existing, runDate: date };
   }
 
-  const version = "AUTO-" + date.replaceAll("-", "") + "-v2";
+  const version = "AUTO-" + date.replaceAll("-", "") + "-v" + Date.now();
   let completed = 0, failed = 0;
   const concurrency = AGENTS.length;
   for (let offset = 0; offset < AGENTS.length; offset += concurrency) {
