@@ -1,27 +1,36 @@
-# NUSATEK 77 — Quantum Intelligence Engine Level 3
+# NUSATEK 77 AI Network — Quantum Intelligence Engine v3
 
-Paket modul upgrade (bukan pengganti seluruh aplikasi). Dirancang untuk diintegrasikan ke repository
-`rumahdigital77-spec/nusatek77-ai-network` tanpa mengubah alur aplikasi yang sudah ada.
+This repository contains the NUSATEK 77 AI Network application. The Quantum Intelligence Engine v3 runtime is integrated into the existing server-side AI Director in this release branch; it is not a separate demo app or a replacement for the existing application.
 
-## Isi
-- Orkestrasi 13 peran agen melalui adapter yang disediakan aplikasi.
-- Perbandingan beberapa alternatif dan simulasi best / worst / realistic.
-- Quality gate untuk hasil kosong, tidak relevan, dan tanpa bukti.
-- Pemeringkatan berbasis bukti + kelengkapan, bukan skor model saja.
-- Antarmuka penyimpanan knowledge permanen melalui repository adapter.
-- Owner approval gate sebelum tindakan berdampak.
+## Quantum Engine v3 runtime
 
-## Prinsip keselamatan
-1. Modul ini tidak menjalankan tindakan bisnis/sistem secara langsung.
-2. `ApprovalPort` wajib dipanggil sebelum efek samping yang berdampak.
-3. Simpan secret/provider key hanya di server.
-4. Implementasikan `KnowledgePort` dengan Neon PostgreSQL pada aplikasi; jangan gunakan Supabase.
-5. Jangan menimpa skill lama. Simpan versi/artifact baru secara append-only atau versioned.
+- Uses the existing 13 specialist-agent roster and current AI Director task execution flow.
+- Runs a deterministic quality gate on agent outputs; weak/empty/nihilistic outputs receive one content-repair attempt and may be re-queued once if still below quality.
+- Evaluates evidence references against sources actually stored for the current run.
+- Generates best, worst, and realistic scenario hypotheses from current run results.
+- Validates scenario references against agents and source URLs that actually exist in the run.
+- Ranks only scenarios that pass required-field and evidence-reference validation. If none pass, it fails closed and selects no scenario.
+- Stores Quantum v3 analysis in the existing Neon-backed audit event stream and includes the result in the AI Director report.
+- Keeps the current Owner authorization, plan approval, Emergency Stop, and existing skill-memory storage paths intact.
 
-## Integrasi
-- Implementasikan `AgentPort`, `KnowledgePort`, `ApprovalPort`, dan `AuditPort` menggunakan layanan aplikasi.
-- Hubungkan `QuantumIntelligenceEngine.run()` ke endpoint/AI Director yang sudah ada.
-- Gunakan daftar agen aktif dari database; roster di `src/agents.ts` adalah baseline 13 peran dan harus dicocokkan sebelum produksi.
-- Jalankan `npm test` setelah menambahkan runner TypeScript yang digunakan repository induk.
+## Safety and data rules
 
-Paket ini belum terhubung ke GitHub/Vercel/Neon dan tidak mengklaim sudah live. Perlu integrasi dan pengujian pada source aplikasi aktual.
+1. Scenario outputs are hypotheses, not verified forecasts.
+2. The engine does not execute consequential actions; existing Owner approval remains required.
+3. Provider keys remain server-side. Free provider failover remains unchanged.
+4. Neon PostgreSQL remains the database; no Supabase dependency is introduced.
+5. Existing approved agent skills and memories are not deleted or overwritten by this integration.
+6. A deployment marked READY does not by itself prove the Quantum v3 runtime has passed end-to-end tests.
+
+## Version and tests
+
+- Application version: `0.10.0`
+- Quantum Intelligence Engine: `3.0.0`
+- Runtime entry point: `api/director.js`
+- Engine implementation: `lib/quantum-engine.js`
+- Tests: `npm test`
+- GitHub Actions runs the Quantum Engine test suite for this branch and pull requests to `main`.
+
+## Release status
+
+This branch contains the runtime integration and automated tests. It is not production-live until the CI checks pass, the changes are reviewed/merged to `main`, and the resulting Vercel Production deployment is verified.
