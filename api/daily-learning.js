@@ -182,7 +182,7 @@ export default async function handler(req, res) {
       freeProvidersConfigured: configured,
       cronSecretConfigured: !!process.env.CRON_SECRET,
       agentCount: AGENTS.length,
-      schedule: "02:00 Asia/Makassar (18:00 UTC daily)",
+      schedule: "07:00 Asia/Makassar (23:00 UTC daily)",
       canRunAutomatically: database === "connected" && configured.length > 0 && !!process.env.CRON_SECRET,
       productionCronOnly: true
     });
