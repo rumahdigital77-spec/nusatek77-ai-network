@@ -459,6 +459,7 @@ async function processRun(sql,id) {
       FROM director_run_steps s LEFT JOIN agent_registry a ON a.slug=s.agent_slug
       WHERE s.run_id=${String(id)} ORDER BY s.id`;
     const partialAudit=await auditRun(sql,id,run.instruction,partial);
+    const partialAudit=await auditRun(sql,id,run.instruction,partial);
     const sections = partial.map(x => x.status==='completed'
       ? "## "+(x.agent_name||x.agent_slug)+"\n"+(x.result||"Hasil kosong.")
       : "## "+(x.agent_name||x.agent_slug)+" — GAGAL\n"+(x.error||"Tidak ada hasil yang tersimpan."));
