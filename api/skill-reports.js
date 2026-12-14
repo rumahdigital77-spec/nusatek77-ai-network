@@ -239,22 +239,25 @@ export default async function handler(req, res) {
         const [row] = await sql`SELECT id,agent_slug,agent_name,skill_name,version,artifact_content FROM agent_skill_reports WHERE id=${id}`;
         if (!row || !String(row.artifact_content || "").trim()) return res.status(404).json({ error: "Artefak skill tidak ditemukan." });
         const hash = createHash("sha256").update(String(row.artifact_content)).digest("hex");
-        let evidence = { mode: "independent_scenario_simulation", overall: "failed", cases: [], artifactHash: hash };
+        let evidence = { mode: "model_generated_simulation", overall: "failed", cases: [], artifactHash: hash };
         try {
-          const prompt = 'Anda AI Auditor independen. Jalankan tepat 3 simulasi skenario konkret dengan mengikuti artefak skill. Untuk tiap skenario berikan scenario, input, actions (langkah yang benar-benar Anda lakukan), expected, observed (hasil aktual simulasi), dan verdict passed/failed. Jika skill tidak cukup untuk menyelesaikan skenario, gagal. Balas JSON valid dengan key dan string berkutip: {"cases":[{"scenario":"...","input":"...","actions":"...","expected":"...","observed":"...","verdict":"passed|failed"}],"overall":"passed|failed"}.'; 
-          const raw = await modelCall(prompt, "Agen: "+row.agent_name+"; Skill: "+row.skill_name+" "+row.version+"\\nArtefak:\\n"+String(row.artifact_content).slice(0,10000)+"\\nLaksanakan 3 skenario dan nilai hasil aktualnya.", 1200);
+          const prompt = 'Anda AI Auditor. Buat tepat 3 SIMULASI penalaran skenario konkret berdasarkan artefak skill. Anda tidak menjalankan kode, build, API, atau sistem eksternal. Beri scenario, input, actions (langkah simulasi), expected, observed (hasil simulasi), dan verdict passed/failed. Balas JSON valid: {"cases":[{"scenario":"...","input":"...","actions":"...","expected":"...","observed":"...","verdict":"passed|failed"}],"overall":"passed|failed"}.'; 
+          const raw = await modelCall(prompt, "Agen: "+row.agent_name+"; Skill: "+row.skill_name+" "+row.version+"\\nArtefak:\\n"+String(row.artifact_content).slice(0,10000)+"\\nSimulasikan tiga kasus; jangan mengklaim eksekusi nyata.", 1200);
           const parsed = JSON.parse(String(raw).replace(/^```(?:json)?/i,"").replace(/```$/,"").trim());
           const cases = Array.isArray(parsed.cases) ? parsed.cases : [];
           const valid = cases.length===3 && cases.every(c=>c && c.scenario && c.input && c.actions && c.expected && c.observed && (c.verdict==="passed" || c.verdict==="failed"));
           const passed = valid && parsed.overall==="passed" && cases.every(c=>c.verdict==="passed");
-          evidence = { mode: "independent_scenario_simulation", overall: passed ? "passed" : "failed", cases, artifactHash: hash, executedAt: new Date().toISOString(), evaluator: "independent AI Auditor call" };
-        } catch (error) { evidence.error = String(error?.message || error).slice(0,300); evidence.executedAt = new Date().toISOString(); }
-        const status = evidence.overall === "passed" ? "passed" : "failed";
+          evidence = { mode: "model_generated_simulation", overall: passed ? "simulated_passed_not_executed" : "simulated_failed", cases, artifactHash: hash, generatedAt: new Date().toISOString(), evaluator: "AI Auditor reasoning simulation", executionVerified: false };
+        } catch (error) { evidence.error = String(error?.message || error).slice(0,300); evidence.generatedAt = new Date().toISOString(); }
+        // A reasoning simulation is not an operational test and cannot unlock Owner approval.
+        const status = evidence.overall === "simulated_failed" || evidence.overall === "failed" ? "failed" : "not_tested";
         await sql`UPDATE agent_skill_reports SET test_status=${status},artifact_hash=${hash},test_evidence=${JSON.stringify(evidence)}::jsonb,updated_at=now() WHERE id=${id}`;
-        await sql`INSERT INTO agent_skill_version_history(agent_slug,agent_name,skill_name,version,artifact_hash,artifact_content) VALUES (${row.agent_slug},${row.agent_name},${row.skill_name},${row.version},${hash},${row.artifact_content}) ON CONFLICT(agent_slug,version) DO NOTHING`;
-        const eventType = "skill_test_" + status;
+        await sql`INSERT INTO agent_skill_version_history(agent_slug,agent_name,skill_name,version,artifact_hash,artifact_content,test_status,test_evidence)
+          VALUES (${row.agent_slug},${row.agent_name},${row.skill_name},${row.version},${hash},${row.artifact_content},${status},${JSON.stringify(evidence)}::jsonb)
+          ON CONFLICT(agent_slug,version) DO NOTHING`;
+        const eventType = "skill_simulation_" + status;
         await sql`INSERT INTO agent_skill_version_events(agent_slug,version,event_type,actor,evidence) VALUES (${row.agent_slug},${row.version},${eventType},${"owner"},${JSON.stringify(evidence)}::jsonb)`;
-        return res.status(200).json({ success: true, test_status: status, evidence, message: status==="passed" ? "Uji tiga skenario independen lulus." : "Uji gagal. Perbaiki dengan versi baru; versi lama tetap tersimpan." });
+        return res.status(200).json({ success: true, test_status: status, evidence, message: status==="not_tested" ? "Simulasi AI selesai, tetapi belum merupakan pengujian operasional. Persetujuan dan penerapan tetap terkunci sampai ada bukti uji nyata." : "Simulasi menemukan kegagalan. Perbaiki dengan versi baru; versi lama tetap tersimpan." });
       }
       if (body.action === "approve_apply_skill") {
         if (body.confirm !== "APPROVE_ONE_SKILL") return res.status(400).json({ error: "Konfirmasi persetujuan tidak valid." });
