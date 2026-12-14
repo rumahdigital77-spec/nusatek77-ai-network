@@ -81,6 +81,7 @@ jobs:
           const research = fs.readFileSync('lib/research-tools.js', 'utf8');
           if (!director.includes('runResearchPilot') || !research.includes('export async function runResearchPilot')) throw new Error('Researcher web tools are not wired');
           if (!research.includes('const angles = [') || !research.includes('successfulQueries >= 10') || !research.includes('finalSources.length >= 10')) throw new Error('Researcher must run 20 bilingual queries and target 10 read sources');
+          if (!research.includes('sourceLanguageCounts') || !director.includes('Sumber bahasa terdeteksi')) throw new Error('Researcher must report detected Indonesian and English source language coverage');
           if (!director.includes('GERBANG KUALITAS OTOMATIS') || !director.includes('Query dijalankan:')) throw new Error('Strict evidence quality gate or deterministic research metrics missing');
           if (!director.includes('sharedRows') || !director.includes('FORMAT HASIL WAJIB')) throw new Error('Team source-sharing or substantive output contract missing');
           if (!director.includes('const roleDeliverables = {') || !director.includes('roleDeliverables[step.agent_slug]')) throw new Error('Role-specific deliverable map for all specialists is missing');
