@@ -244,6 +244,7 @@ async function ensureSchema(sql) {
     source_report_date date, approved_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE(agent_slug,version)
   )`;
+  await sql`ALTER TABLE agent_applied_skills ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true`;
   await sql`INSERT INTO agent_applied_skills(agent_slug,agent_name,skill_name,version,artifact_content,source_report_date,approved_at,updated_at)
     SELECT DISTINCT ON (agent_slug,version) agent_slug,agent_name,skill_name,version,artifact_content,report_date,COALESCE(updated_at,now()),now()
     FROM agent_skill_reports WHERE approval_status='approved_by_owner' AND application_status='applied_to_agent_runtime'
