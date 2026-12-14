@@ -8,9 +8,9 @@ export default async function handler(req, res) {
   if (req.query?.mode === "version") {
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     return res.status(200).json({
-      version: "0.10.0",
-      quantumEngine: "3.0.0",
-      release: "quantum-intelligence-engine-v3-ai-director-integration",
+      version: "0.10.1",
+      quantumEngine: "3.1.0",
+      release: "quantum-intelligence-engine-v3.1-evidence-hardening",
       commit: String(process.env.VERCEL_GIT_COMMIT_SHA || "local").slice(0, 7),
       environment: process.env.VERCEL_ENV || "deployment"
     });
