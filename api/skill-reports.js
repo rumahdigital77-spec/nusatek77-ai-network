@@ -92,7 +92,20 @@ async function ensureSchema(sql) {
   await sql`ALTER TABLE agent_skill_reports ADD COLUMN IF NOT EXISTS artifact_hash text`;
   await sql`ALTER TABLE agent_skill_reports ADD COLUMN IF NOT EXISTS test_evidence jsonb NOT NULL DEFAULT '{}'::jsonb`;
   await sql`CREATE TABLE IF NOT EXISTS agent_skill_version_history (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, agent_slug text NOT NULL, agent_name text NOT NULL, skill_name text NOT NULL, version text NOT NULL, parent_version text, artifact_hash text NOT NULL, artifact_content text NOT NULL, test_status text NOT NULL DEFAULT 'not_tested', test_evidence jsonb NOT NULL DEFAULT '{}'::jsonb, recorded_at timestamptz NOT NULL DEFAULT now(), UNIQUE(agent_slug,version))`;
-  await sql`INSERT INTO agent_skill_version_history(agent_slug,agent_name,skill_name,version,artifact_hash,artifact_content,test_status) SELECT DISTINCT ON(agent_slug,version) agent_slug,agent_name,skill_name,version,COALESCE(artifact_hash,md5(artifact_content)),artifact_content,test_status FROM agent_skill_reports WHERE COALESCE(artifact_content,'')<>'' ORDER BY agent_slug,version,updated_at DESC ON CONFLICT(agent_slug,version) DO NOTHING`;
+  // Forward-only compatibility migration for databases created by earlier releases.
+  // ALTER ... IF NOT EXISTS preserves every existing version and artifact.
+  await sql`ALTER TABLE agent_skill_version_history ADD COLUMN IF NOT EXISTS parent_version text`;
+  await sql`ALTER TABLE agent_skill_version_history ADD COLUMN IF NOT EXISTS artifact_hash text`;
+  await sql`ALTER TABLE agent_skill_version_history ADD COLUMN IF NOT EXISTS artifact_content text NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE agent_skill_version_history ADD COLUMN IF NOT EXISTS test_status text NOT NULL DEFAULT 'not_tested'`;
+  await sql`ALTER TABLE agent_skill_version_history ADD COLUMN IF NOT EXISTS test_evidence jsonb NOT NULL DEFAULT '{}'::jsonb`;
+  await sql`ALTER TABLE agent_skill_version_history ADD COLUMN IF NOT EXISTS recorded_at timestamptz NOT NULL DEFAULT now()`;
+  await sql`ALTER TABLE agent_skill_version_history ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now()`;
+  await sql`INSERT INTO agent_skill_version_history(agent_slug,agent_name,skill_name,version,artifact_hash,artifact_content,test_status,test_evidence)
+    SELECT DISTINCT ON(agent_slug,version) agent_slug,agent_name,skill_name,version,
+      COALESCE(artifact_hash,md5(artifact_content)),artifact_content,test_status,COALESCE(test_evidence,'{}'::jsonb)
+    FROM agent_skill_reports WHERE COALESCE(artifact_content,'')<>'' ORDER BY agent_slug,version,updated_at DESC
+    ON CONFLICT(agent_slug,version) DO NOTHING`;
   await sql`CREATE OR REPLACE FUNCTION prevent_skill_history_mutation() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RAISE EXCEPTION 'Skill history is append-only'; END; $`;
   await sql`DROP TRIGGER IF EXISTS agent_skill_version_history_immutable ON agent_skill_version_history`;
   await sql`CREATE TRIGGER agent_skill_version_history_immutable BEFORE UPDATE OR DELETE ON agent_skill_version_history FOR EACH ROW EXECUTE FUNCTION prevent_skill_history_mutation()`;
