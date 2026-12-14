@@ -83,6 +83,18 @@ async function ensureSchema(sql) {
     updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE(agent_slug,version)
   )`;
   await sql`CREATE INDEX IF NOT EXISTS agent_applied_skills_agent_idx ON agent_applied_skills(agent_slug,approved_at DESC)`;
+  await sql`ALTER TABLE agent_applied_skills ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true`;
+  await sql`ALTER TABLE agent_applied_skills ADD COLUMN IF NOT EXISTS revoked_at timestamptz`;
+  await sql`ALTER TABLE agent_skill_reports ADD COLUMN IF NOT EXISTS parent_version text`;
+  await sql`ALTER TABLE agent_skill_reports ADD COLUMN IF NOT EXISTS artifact_hash text`;
+  await sql`ALTER TABLE agent_skill_reports ADD COLUMN IF NOT EXISTS test_evidence jsonb NOT NULL DEFAULT '{}'::jsonb`;
+  await sql`CREATE TABLE IF NOT EXISTS agent_skill_version_history (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, agent_slug text NOT NULL, agent_name text NOT NULL, skill_name text NOT NULL, version text NOT NULL, parent_version text, artifact_hash text NOT NULL, artifact_content text NOT NULL, test_status text NOT NULL DEFAULT 'not_tested', test_evidence jsonb NOT NULL DEFAULT '{}'::jsonb, recorded_at timestamptz NOT NULL DEFAULT now(), UNIQUE(agent_slug,version))`;
+  await sql`INSERT INTO agent_skill_version_history(agent_slug,agent_name,skill_name,version,artifact_hash,artifact_content,test_status) SELECT DISTINCT ON(agent_slug,version) agent_slug,agent_name,skill_name,version,COALESCE(artifact_hash,md5(artifact_content)),artifact_content,test_status FROM agent_skill_reports WHERE COALESCE(artifact_content,'')<>'' ORDER BY agent_slug,version,updated_at DESC ON CONFLICT(agent_slug,version) DO NOTHING`;
+  await sql`CREATE OR REPLACE FUNCTION prevent_skill_history_mutation() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RAISE EXCEPTION 'Skill history is append-only'; END; $`;
+  await sql`DROP TRIGGER IF EXISTS agent_skill_version_history_immutable ON agent_skill_version_history`;
+  await sql`CREATE TRIGGER agent_skill_version_history_immutable BEFORE UPDATE OR DELETE ON agent_skill_version_history FOR EACH ROW EXECUTE FUNCTION prevent_skill_history_mutation()`;
+  await sql`DROP TRIGGER IF EXISTS agent_applied_skills_no_delete ON agent_applied_skills`;
+  await sql`CREATE TRIGGER agent_applied_skills_no_delete BEFORE DELETE ON agent_applied_skills FOR EACH ROW EXECUTE FUNCTION prevent_skill_history_mutation()`;
   // Backfill every skill already approved before this registry existed.
   await sql`INSERT INTO agent_applied_skills(agent_slug,agent_name,skill_name,version,artifact_content,source_report_date,approved_at,updated_at)
     SELECT DISTINCT ON (agent_slug,version) agent_slug,agent_name,skill_name,version,artifact_content,report_date,COALESCE(updated_at,now()),now()
