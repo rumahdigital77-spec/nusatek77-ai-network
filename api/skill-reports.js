@@ -222,13 +222,13 @@ export default async function handler(req, res) {
       }
       if (body.action === "test_skill") {
         const id = String(body.id || "");
-        if (!/^\\d+$/.test(id)) return res.status(400).json({ error: "ID laporan tidak valid." });
+        if (!/^\d+$/.test(id)) return res.status(400).json({ error: "ID laporan tidak valid." });
         const [row] = await sql`SELECT id,agent_slug,agent_name,skill_name,version,artifact_content FROM agent_skill_reports WHERE id=${id}`;
         if (!row || !String(row.artifact_content || "").trim()) return res.status(404).json({ error: "Artefak skill tidak ditemukan." });
         const hash = createHash("sha256").update(String(row.artifact_content)).digest("hex");
         let evidence = { mode: "independent_scenario_simulation", overall: "failed", cases: [], artifactHash: hash };
         try {
-          const prompt = "Anda AI Auditor independen. Jalankan tepat 3 simulasi skenario konkret dengan mengikuti artefak skill. Untuk tiap skenario berikan scenario, input, actions (langkah yang benar-benar Anda lakukan), expected, observed (hasil aktual simulasi), dan verdict passed/failed. Jika skill tidak cukup untuk menyelesaikan skenario, gagal. Balas JSON valid: {cases:[{scenario,input,actions,expected,observed,verdict}],overall:passed|failed}."; 
+          const prompt = "Anda AI Auditor independen. Jalankan tepat 3 simulasi skenario konkret dengan mengikuti artefak skill. Untuk tiap skenario berikan scenario, input, actions (langkah yang benar-benar Anda lakukan), expected, observed (hasil aktual simulasi), dan verdict passed/failed. Jika skill tidak cukup untuk menyelesaikan skenario, gagal. Balas JSON valid dengan key dan string berkutip: {"cases":[{"scenario":"...","input":"...","actions":"...","expected":"...","observed":"...","verdict":"passed|failed"}],"overall":"passed|failed"}."; 
           const raw = await modelCall(prompt, "Agen: "+row.agent_name+"; Skill: "+row.skill_name+" "+row.version+"\\nArtefak:\\n"+String(row.artifact_content).slice(0,10000)+"\\nLaksanakan 3 skenario dan nilai hasil aktualnya.", 1200);
           const parsed = JSON.parse(String(raw).replace(/^```(?:json)?/i,"").replace(/```$/,"").trim());
           const cases = Array.isArray(parsed.cases) ? parsed.cases : [];
