@@ -249,7 +249,7 @@ function renderSkillTeamReport(){
   var items=groups[date];
   var reports=items.map(function(x,i){
    var src=Array.isArray(x.sources)?x.sources:[];
-   return '<details class="kc" style="margin:8px 0"><summary>'+String(i+1).padStart(2,"0")+' · '+escHtml(x.agent_name)+' — '+escHtml(x.skill_name)+' <span class="tag">'+escHtml(x.version)+'</span></summary><p class="meta">Tanggal laporan: '+new Date(date+"T00:00:00").toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})+'</p><p>'+escHtml(x.summary)+'</p>'+skillStatus("Pembelajaran",x.learning_status)+skillStatus("Artefak skill",x.artifact_status)+skillStatus("Penyimpanan",x.storage_status)+skillStatus("Pengujian",x.test_status)+skillStatus("Persetujuan",x.approval_status)+skillStatus("Penerapan",x.application_status)+'<div class="kc"><strong>Isi artefak / panduan kerja</strong><p class="meta" style="white-space:pre-wrap">'+escHtml(x.artifact_content)+'</p></div>'+(src.length?'<p class="meta">Sumber rujukan: '+src.map(function(u){return '<a href="'+escHtml(u)+'" target="_blank" rel="noopener noreferrer">'+escHtml(u)+'</a>'}).join(' · ')+'</p>':'')+'<div class="date-folder-tools">'+(x.application_status==="applied_to_agent_runtime"||x.application_status==="applied"?'<span class="tag">Aktif di memori agen</span> ':'<button class="btn sm pri" data-act="approve-one-skill" data-id="'+escHtml(x.id)+'" '+(skillReportPreview||skillReportBusy||x.artifact_status!=="created"?'disabled':'')+'>Simpan ke memori agen ini</button> ')+'<button class="btn sm stop" data-act="delete-skill-report" data-id="'+escHtml(x.id)+'" '+(skillReportPreview||skillReportBusy?'disabled':'')+'>Hapus permanen</button></div></details>';
+   return '<details class="kc" style="margin:8px 0"><summary>'+String(i+1).padStart(2,"0")+' · '+escHtml(x.agent_name)+' — '+escHtml(x.skill_name)+' <span class="tag">'+escHtml(x.version)+'</span></summary><p class="meta">Tanggal laporan: '+new Date(date+"T00:00:00").toLocaleDateString("id-ID",{day:"numeric",month:"long",year:"numeric"})+'</p><p>'+escHtml(x.summary)+'</p>'+skillStatus("Pembelajaran",x.learning_status)+skillStatus("Artefak skill",x.artifact_status)+skillStatus("Penyimpanan",x.storage_status)+skillStatus("Pengujian",x.test_status)+skillStatus("Persetujuan",x.approval_status)+skillStatus("Penerapan",x.application_status)+'<div class="kc"><strong>Isi artefak / panduan kerja</strong><p class="meta" style="white-space:pre-wrap">'+escHtml(x.artifact_content)+'</p></div>'+(src.length?'<p class="meta">Sumber rujukan: '+src.map(function(u){return '<a href="'+escHtml(u)+'" target="_blank" rel="noopener noreferrer">'+escHtml(u)+'</a>'}).join(' · ')+'</p>':'')+'<div class="date-folder-tools">'+(x.application_status==="applied_to_agent_runtime"||x.application_status==="applied"?'<span class="tag">Aktif di memori agen</span> ':'<button class="btn sm pri" data-act="approve-one-skill" data-id="'+escHtml(x.id)+'" '+(skillReportPreview||skillReportBusy||x.artifact_status!=="created"?'disabled':'')+'>Simpan ke memori agen ini</button> ')+'<button class="btn sm" data-act="test-one-skill" data-id="'+escHtml(x.id)+'" '+(skillReportPreview||skillReportBusy||x.artifact_status!=="created"?'disabled':'')+'>Uji 3 skenario</button> <span class="tag">Riwayat versi permanen</span>')+'<button class="btn sm stop" data-act="delete-skill-report" data-id="'+escHtml(x.id)+'" '+(skillReportPreview||skillReportBusy?'disabled':'')+'>Hapus permanen</button></div></details>';
   }).join("");
   return '<details class="card" style="margin:10px 0" open><summary>'+new Date(date+"T00:00:00").toLocaleDateString("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric"})+' · '+items.length+' laporan</summary><div class="date-folder-tools"><button class="btn sm stop" data-act="delete-skill-date" data-date="'+escHtml(date)+'" '+(skillReportPreview||skillReportBusy?'disabled':'')+'>Hapus semua laporan tanggal ini</button></div>'+reports+'</details>';
  }).join(""):'<p class="meta">Belum ada laporan Skill Team tersimpan.</p>';
@@ -309,6 +309,11 @@ async function skillPost(payload,okMsg){
 function saveRunToMemory(id){
  if(!confirm("Simpan hasil tiap agen pada Run #"+id+" ke memori masing-masing agen? Isinya akan dikirim sebagai konteks pada tugas AI Director berikutnya. Hasil model belum tentu benar; Anda dapat mencabutnya di menu Skill Team Report."))return;
  return skillPost({action:"save_run_to_memory",runId:String(id),confirm:"SAVE_RUN_TO_AGENT_MEMORY"},"Hasil disimpan ke memori agen.");
+}
+function testOneSkill(id){
+ if(!ownerConnected)return toast("Login Owner diperlukan.");
+ if(!confirm("Jalankan tiga simulasi skenario independen untuk menguji skill ini?"))return;
+ return skillPost({action:"test_skill",id:String(id)},"Pengujian skill selesai.");
 }
 function approveOneSkill(id){
  if(!confirm("Simpan skill ini ke memori agennya? Berlaku pada tugas AI Director berikutnya. Status uji tetap tercatat apa adanya."))return;
@@ -661,6 +666,7 @@ if(a==="apk-status")return apkStatus();
 if(a==="apk-build")return apkBuild();
 if(a==="save-run-memory")return saveRunToMemory(b.dataset.id);
 if(a==="approve-one-skill")return approveOneSkill(b.dataset.id);
+if(a==="test-one-skill")return testOneSkill(b.dataset.id);
 if(a==="revoke-memory")return revokeMemory(b.dataset.id);
 if(a==="delete-skill-report")return deleteSkillReport(b.dataset.id);
 if(a==="delete-skill-date")return deleteSkillReportDate(b.dataset.date);
