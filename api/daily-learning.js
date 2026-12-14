@@ -65,6 +65,7 @@ async function ensureLearningSchema(sql) {
   )`;
   await sql`CREATE INDEX IF NOT EXISTS agent_skill_reports_date_idx
     ON agent_skill_reports(report_date DESC, agent_name)`;
+  await sql`ALTER TABLE agent_skill_reports ADD COLUMN IF NOT EXISTS parent_version text`;
 }
 async function previousSkill(sql, slug) {
   const [row] = await sql`SELECT skill_name, version, artifact_content
