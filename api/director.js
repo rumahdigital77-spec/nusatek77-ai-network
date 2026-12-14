@@ -464,6 +464,16 @@ async function processRun(sql,id) {
       if(isUpgrade && result.trim().length<350) {
         result=await modelCall(systemPrompt,"Perluas hasil sebelumnya menjadi deliverable yang benar-benar operasional. Tambahkan SOP langkah demi langkah, checklist, template terisi contoh hipotetis yang ditandai ASUMSI, KPI dengan definisi/formula, 3 test case dan expected result, risiko/kontrol, serta daftar data Owner yang diperlukan. Jangan mengarang fakta atau sumber.\n\nHasil awal:\n"+result,1100);
       }
+      if(researchBundle) {
+        result += "\n\n## Bukti aktivitas Researcher (metadata alat, bukan klaim model)\n"+
+          "Query dijalankan: "+researchBundle.queryCount+"/20\n"+
+          "Query berhasil: "+researchBundle.successfulQueries+"\n"+
+          "Sumber unik dibaca: "+researchBundle.sourceCount+"\n"+
+          "Domain sumber unik: "+researchBundle.uniqueDomains+"\n"+
+          "Sumber bertanggal: "+researchBundle.datedSources+"\n"+
+          "Cakupan: "+researchBundle.coverage+"\n"+
+          "Kegagalan alat: "+(researchBundle.failures.length?researchBundle.failures.join(" | "):"Tidak ada yang tercatat");
+      }
       if(!result.trim()) throw new Error("Agen tidak menghasilkan teks akhir.");
 
       if (researchBundle && researchBundle.sources.length) {
@@ -518,8 +528,8 @@ async function processRun(sql,id) {
     WHERE id=${String(id)} AND status='running' RETURNING id,instruction`;
   if (!finalizer) return loadRun(sql,id);
   try {
-    const results=await sql`SELECT a.name AS agent_name,s.agent_slug,s.result FROM director_run_steps s
-      JOIN agent_registry a ON a.slug=s.agent_slug WHERE s.run_id=${String(id)} AND s.status='completed' ORDER BY s.id`;
+    const results=await sql`SELECT a.name AS agent_name,s.agent_slug,s.status,s.result FROM director_run_steps s
+      JOIN agent_registry a ON a.slug=s.agent_slug WHERE s.run_id=${String(id)} ORDER BY s.id`;
     const audit=await auditRun(sql,id,finalizer.instruction,results);
     const auditStatus=audit.status,auditResult=audit.result;
     const apkFacts=/\b(apk|aab|android)\b/i.test(String(finalizer.instruction||""))?await apkStatusText().catch(()=>""):"";
