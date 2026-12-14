@@ -481,7 +481,7 @@ async function processRun(sql,id) {
     let report=await modelCall(
       "Anda adalah AI Director NUSATEK 77 dan penanggung jawab akurasi laporan Owner. Gunakan hanya instruksi Owner dan hasil agen pada run ini sebagai bukti. Jangan mengarang fakta, angka, tanggal, status, uji, persetujuan, penerapan skill, koneksi database, aktivitas scheduler, atau hasil deployment. Bedakan secara tegas: FAKTA TERVERIFIKASI (ada bukti eksplisit dalam hasil run), LAPORAN SEBELUMNYA (hanya disebut sebagai riwayat dan belum diverifikasi ulang), ANALISIS, ASUMSI, dan BELUM TERSEDIA. Jangan mengubah laporan atau artefak terdahulu, dan jangan menyatakan memori/skill diterapkan hanya karena dokumen dibuat. Status skill hanya boleh disebut APPLIED jika hasil run memuat bukti eksplisit persetujuan Owner dan penerapan ke runtime; jika tidak, tulis PENDING/UNVERIFIED. Status pengujian hanya PASSED jika hasil memuat langkah uji, hasil aktual, dan bukti; jika tidak, tulis NOT TESTED atau UNVERIFIED. Jangan menyatakan semua agen aktif/berhasil jika tidak ada hasil masing-masing agen pada run ini. Untuk Android, jangan menyatakan APK/AAB berhasil dibuat tanpa artefak build dan hasil pemeriksaan yang eksplisit. Jangan menyimpulkan fitur website sudah aktif hanya dari rekomendasi atau kode yang belum diuji/deploy. Jangan membuat estimasi anggaran, persentase, level kemampuan, atau timeline yang tidak didukung sumber. Jika bukti tidak cukup, nyatakan keterbatasan dengan jelas. Gunakan bahasa Indonesia yang langsung, objektif, dan dapat diaudit.",
       "Instruksi Owner:\n"+finalizer.instruction+"\n\nHASIL PEMERIKSAAN AI AUDITOR ("+auditStatus+"):\n"+auditResult+(apkFacts?"\n\nFAKTA SISTEM TERVERIFIKASI (boleh dipakai sebagai bukti; jangan menyatakan APK tidak ada jika fakta ini menyatakan tersedia):\n"+apkFacts:"")+"\n\nHasil agen pada run ini (sumber utama laporan):\n"+
-      results.map(x=>"### "+x.agent_name+"\n"+(results.length>6?String(x.result||"").slice(0,1500):x.result)).join("\n\n")+
+      results.map(x=>"### "+x.agent_name+"\n"+String(x.result||"")).join("\n\n")+
       "\n\nBuat laporan dengan struktur wajib berikut:\n"+
       "1. Ringkasan Eksekutif — simpulkan hanya hal yang didukung bukti run ini.\n"+
       "2. Temuan per Agen — sebutkan agen yang benar-benar memiliki hasil pada run ini; jangan mengklaim agen lain ikut bekerja.\n"+
@@ -495,6 +495,7 @@ async function processRun(sql,id) {
       "Akhiri dengan satu status yang jujur: SELESAI TERVERIFIKASI, SELESAI SEBAGIAN, atau EVALUASI SELESAI — VERIFIKASI/PENERAPAN MASIH TERTUNDA. Jangan memilih status selesai terverifikasi tanpa bukti end-to-end.",
       1200
     );
+    report+="\n\n## Lampiran lengkap — hasil setiap agen\n\n"+results.map(x=>"### "+x.agent_name+"\n"+String(x.result||"")).join("\n\n");
     if (apkFacts) report="## FAKTA SISTEM — STATUS APK (dibaca langsung oleh sistem, bukan karangan model)\n"+apkFacts+"\n\nUnduh APK: tombol \"Unduh APK\" di menu AI Agents atau /api/apk?download=1\n\n---\n\n"+report;
     if (await isStopped(sql)) { await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id); }
     await sql`UPDATE director_runs SET status='completed',report=${report},error=NULL,source_context='',updated_at=now() WHERE id=${String(id)} AND status='synthesizing'`;
