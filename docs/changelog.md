@@ -61,3 +61,11 @@ Permintaan Owner: hapus menu yang dinilai kurang baik.
 - Saving a run to the Skill Team Report now creates a draft only. It is not marked approved or applied until tests pass and the Owner explicitly approves it.
 - Existing UI, 13-agent roster, Neon data, history, applied skills, free-only provider failover, and 07:00 WITA daily-learning schedule are preserved.
 - Preview candidate only; no Production deployment or database migration is performed by this branch.
+
+
+## v0.9.0 — Skill Version Governance
+- Setiap artefak memiliki versi tersendiri; pembaruan harian menautkan versi baru ke versi sebelumnya.
+- Skill Team Report menyimpan hash artefak, bukti uji, serta arsip versi dan event pengujian.
+- Pengujian skill menjalankan tiga simulasi skenario independen; penerapan satu skill tetap mensyaratkan `test_status=passed` dan persetujuan Owner.
+- Penghapusan arsip skill ditolak. Pencabutan memori hanya menonaktifkan versi dari konteks runtime; artefak dan riwayat tetap tersimpan.
+- Status pekerjaan, hasil uji, persetujuan Owner, dan penerapan runtime tetap dipisahkan.

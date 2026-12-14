@@ -8,8 +8,8 @@ export default async function handler(req, res) {
   if (req.query?.mode === "version") {
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     return res.status(200).json({
-      version: "0.8.0",
-      release: "agent-evidence-execution-quality-gates",
+      version: "0.9.0",
+      release: "skill-version-history-and-independent-testing",
       commit: String(process.env.VERCEL_GIT_COMMIT_SHA || "local").slice(0, 7),
       environment: process.env.VERCEL_ENV || "deployment"
     });
