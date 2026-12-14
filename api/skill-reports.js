@@ -206,7 +206,7 @@ export default async function handler(req, res) {
         if (body.confirm !== "APPROVE_ONE_SKILL") return res.status(400).json({ error: "Konfirmasi persetujuan tidak valid." });
         const id = String(body.id || "");
         if (!/^\d+$/.test(id)) return res.status(400).json({ error: "ID laporan tidak valid." });
-        const [row] = await sql`SELECT id,report_date,agent_slug,agent_name,skill_name,version,artifact_content,learning_status,artifact_status,storage_status
+        const [row] = await sql`SELECT id,report_date,agent_slug,agent_name,skill_name,version,artifact_content,learning_status,artifact_status,storage_status,test_status
           FROM agent_skill_reports WHERE id=${id}`;
         if (!row) return res.status(404).json({ error: "Laporan tidak ditemukan." });
         if (row.learning_status !== "completed" || row.artifact_status !== "created" || row.test_status !== "passed" || !String(row.artifact_content || "").trim()) {
