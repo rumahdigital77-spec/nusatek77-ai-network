@@ -73,15 +73,15 @@ async function previousSkill(sql, slug) {
     ORDER BY report_date DESC, updated_at DESC LIMIT 1`;
   return row || null;
 }
-async function saveResult(sql, date, agent, version, result, error) {
+async function saveResult(sql, date, agent, version, result, error, parentVersion = null) {
   const [slug, name] = agent;
   const ok = !error;
   const summary = ok ? String(result).replace(/\s+/g, " ").slice(0, 900) : String(error).slice(0, 900);
   await Promise.all([
     sql`INSERT INTO agent_skill_reports
-      (report_date,agent_slug,agent_name,skill_name,version,learning_status,artifact_status,
+      (report_date,agent_slug,agent_name,skill_name,version,parent_version,learning_status,artifact_status,
        storage_status,test_status,approval_status,application_status,summary,artifact_content,sources)
-      VALUES (${date},${slug},${name},${name + " Daily Skill Refresh"},${version},
+      VALUES (${date},${slug},${name},${name + " Daily Skill Refresh"},${version},${parentVersion},
         ${ok ? "completed" : "failed"},${ok ? "created" : "not_created"},
         ${ok ? "stored_in_skill_registry" : "failed"},'not_tested',
         'draft_only_no_change_requested','not_applied',${summary},${ok ? String(result) : ""},
@@ -136,13 +136,13 @@ async function runDailyLearning(sql) {
           prompt, 900, { timeoutMs: 15000, retry: false }
         );
         if (!result || result.trim().length < 180) throw new Error("Artefak belajar terlalu pendek atau kosong.");
-        return { agent, result, error: null };
+        return { agent, result, error: null, parentVersion: previous?.version || null };
       } catch (error) {
-        return { agent, result: "", error: String(error?.message || "Model gagal").slice(0, 900) };
+        return { agent, result: "", error: String(error?.message || "Model gagal").slice(0, 900), parentVersion: null };
       }
     }));
     const saved = await Promise.all(outcomes.map(item =>
-      saveResult(sql, date, item.agent, version, item.result, item.error)
+      saveResult(sql, date, item.agent, version, item.result, item.error, item.parentVersion)
     ));
     for (const ok of saved) {
       if (ok) completed++; else failed++;
