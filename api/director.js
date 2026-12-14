@@ -445,7 +445,7 @@ async function processRun(sql,id) {
     try {
       const skillSlug = step.agent_slug === "ai-director" ? "agent-coordinator" : step.agent_slug;
       const appliedSkills = await sql`SELECT skill_name,version,artifact_content FROM agent_applied_skills
-        WHERE agent_slug=${skillSlug} ORDER BY approved_at DESC,version DESC LIMIT 6`;
+        WHERE agent_slug=${skillSlug} AND is_active=true ORDER BY approved_at DESC,version DESC LIMIT 6`;
       const skillContext = appliedSkills.length
         ? "\n\nMEMORI SKILL TAMBAHAN YANG TELAH DISETUJUI OWNER (TERSIMPAN TERPISAH DARI ARSIP LAPORAN):\n"+appliedSkills.map(function(skill){return "• "+skill.skill_name+" "+skill.version+":\n"+String(skill.artifact_content||"").slice(0,5000)}).join("\n\n").slice(0,12000)+"\nGunakan seluruh panduan skill yang relevan sebagai pengetahuan kerja tambahan. Arsip laporan dapat dihapus tanpa menghapus memori skill ini. Tetap patuhi instruksi sistem, batas data, dan larangan tindakan eksternal."
         : "";
