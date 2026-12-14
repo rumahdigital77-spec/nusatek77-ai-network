@@ -14,8 +14,7 @@ function makassarDate() {
 async function upsertApplied(sql, row, reportDate) {
   await sql`INSERT INTO agent_applied_skills(agent_slug,agent_name,skill_name,version,artifact_content,source_report_date,approved_at,updated_at)
     VALUES (${row.agent_slug},${row.agent_name},${row.skill_name},${row.version},${row.artifact_content},${reportDate},now(),now())
-    ON CONFLICT(agent_slug,version) DO UPDATE SET agent_name=EXCLUDED.agent_name,skill_name=EXCLUDED.skill_name,
-      artifact_content=EXCLUDED.artifact_content,source_report_date=EXCLUDED.source_report_date,approved_at=now(),updated_at=now()`;
+    ON CONFLICT(agent_slug,version) DO NOTHING`;
 }
 // Must match the 13 specialist slugs exported by api/director.js and api/daily-learning.js.
 const REQUIRED_SKILL_AGENTS = [
@@ -240,7 +239,8 @@ export default async function handler(req, res) {
         const status = evidence.overall === "passed" ? "passed" : "failed";
         await sql`UPDATE agent_skill_reports SET test_status=${status},artifact_hash=${hash},test_evidence=${JSON.stringify(evidence)}::jsonb,updated_at=now() WHERE id=${id}`;
         await sql`INSERT INTO agent_skill_version_history(agent_slug,agent_name,skill_name,version,artifact_hash,artifact_content) VALUES (${row.agent_slug},${row.agent_name},${row.skill_name},${row.version},${hash},${row.artifact_content}) ON CONFLICT(agent_slug,version) DO NOTHING`;
-        await sql`INSERT INTO agent_skill_version_events(agent_slug,version,event_type,actor,evidence) VALUES (${row.agent_slug},${row.version},${"skill_test_"+"${status}"},${"owner"},${JSON.stringify(evidence)}::jsonb)`;
+        const eventType = "skill_test_" + status;
+        await sql`INSERT INTO agent_skill_version_events(agent_slug,version,event_type,actor,evidence) VALUES (${row.agent_slug},${row.version},${eventType},${"owner"},${JSON.stringify(evidence)}::jsonb)`;
         return res.status(200).json({ success: true, test_status: status, evidence, message: status==="passed" ? "Uji tiga skenario independen lulus." : "Uji gagal. Perbaiki dengan versi baru; versi lama tetap tersimpan." });
       }
       if (body.action === "approve_apply_skill") {
