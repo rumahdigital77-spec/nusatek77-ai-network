@@ -6,6 +6,7 @@ on:
       - feature/ai-director-execution
       - fix/daily-learning-main
       - release/v0.7.0-research-auditor
+      - fix/v0.8.0-agent-evidence-execution
   pull_request:
     branches:
       - main
@@ -71,14 +72,18 @@ jobs:
           const learning = fs.readFileSync('api/daily-learning.js', 'utf8');
           const director = fs.readFileSync('api/director.js', 'utf8');
           const skills = fs.readFileSync('api/skill-reports.js', 'utf8');
-          if (pkg.version !== '0.7.0') throw new Error('package.json version must be 0.7.0');
-          if (!status.includes('version: "0.7.0"')) throw new Error('Runtime version endpoint is out of sync');
+          if (pkg.version !== '0.8.0') throw new Error('package.json version must be 0.8.0');
+          if (!status.includes('version: "0.8.0"')) throw new Error('Runtime version endpoint is out of sync');
           const cron = vercel.crons?.find(item => item.path === '/api/daily-learning');
           if (cron?.schedule !== '0 23 * * *') throw new Error('Daily learning must run at 07:00 Asia/Makassar (23:00 UTC)');
           if (!learning.includes('07:00 Asia/Makassar (23:00 UTC daily)')) throw new Error('Diagnostic schedule label is out of sync');
           if (!learning.includes('belum diuji dan belum diterapkan')) throw new Error('Daily learning must keep draft-only status explicit');
           const research = fs.readFileSync('lib/research-tools.js', 'utf8');
           if (!director.includes('runResearchPilot') || !research.includes('export async function runResearchPilot')) throw new Error('Researcher web tools are not wired');
+          if (!research.includes('const angles = [') || !research.includes('successfulQueries >= 10') || !research.includes('finalSources.length >= 10')) throw new Error('Researcher must run 20 bilingual queries and target 10 read sources');
+          if (!director.includes('GERBANG KUALITAS OTOMATIS') || !director.includes('Query dijalankan:')) throw new Error('Strict evidence quality gate or deterministic research metrics missing');
+          if (!director.includes('sharedRows') || !director.includes('FORMAT HASIL WAJIB')) throw new Error('Team source-sharing or substantive output contract missing');
+          if (!skills.includes("approval_status='pending_owner_approval'") || !skills.includes("application_status='not_applied'")) throw new Error('Untested run artifacts must remain drafts, not active agent memory');
           if (!director.includes('async function auditRun') || !director.includes('director_run_audits')) throw new Error('Mandatory AI Auditor gate is missing');
           if (!director.includes('body.action==="approve-execute"') || !director.includes('run_mode===\'plan\'')) throw new Error('Plan/execute approval gate is missing');
           if (!skills.includes('audit_status !== "passed"')) throw new Error('Agent memory must require a passed Auditor status');
