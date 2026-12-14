@@ -17,5 +17,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
+      - name: Check AI Director and Quantum engine syntax
+        run: node --check api/director.js && node --check lib/quantum-engine.js
       - name: Run Quantum Engine tests
         run: npm test
