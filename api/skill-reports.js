@@ -189,18 +189,17 @@ export default async function handler(req, res) {
             "\n\nHasil agen (disimpan atas persetujuan Owner sebagai bahan rujukan, bukan data terverifikasi):\n" + String(step.result)).slice(0, 5000);
           const summary = String(step.result).replace(/\s+/g, " ").slice(0, 900);
           const updated = await sql`UPDATE agent_skill_reports SET skill_name=${skillName},learning_status='completed',artifact_status='created',
-            storage_status='stored_as_draft',test_status='not_tested',approval_status='approved_by_owner',application_status='applied_to_agent_runtime',
+            storage_status='stored_as_draft',test_status='not_tested',approval_status='pending_owner_approval',application_status='not_applied',
             summary=${summary},artifact_content=${content},updated_at=now()
             WHERE agent_slug=${step.agent_slug} AND version=${version} RETURNING id`;
           if (!updated.length) {
             await sql`INSERT INTO agent_skill_reports(report_date,agent_slug,agent_name,skill_name,version,learning_status,artifact_status,storage_status,test_status,approval_status,application_status,summary,artifact_content,sources)
-              VALUES (${date},${step.agent_slug},${agentName},${skillName},${version},'completed','created','stored_as_draft','not_tested','approved_by_owner','applied_to_agent_runtime',${summary},${content},'[]'::jsonb)`;
+              VALUES (${date},${step.agent_slug},${agentName},${skillName},${version},'completed','created','stored_as_draft','not_tested','pending_owner_approval','not_applied',${summary},${content},'[]'::jsonb)`;
           }
-          await upsertApplied(sql, { agent_slug: step.agent_slug, agent_name: agentName, skill_name: skillName, version, artifact_content: content }, date);
           saved.push({ agent_slug: step.agent_slug, version });
         }
         await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details) VALUES ('owner','save_run_to_memory',${date},${saved.length},${JSON.stringify(saved)}::jsonb)`;
-        return res.status(200).json({ success: true, saved: saved.length, version, message: saved.length + " agen: hasil Run #" + runId + " disimpan ke memori masing-masing dan dipakai pada tugas AI Director berikutnya." });
+        return res.status(200).json({ success: true, saved: saved.length, version, message: saved.length + " agen: artefak Run #" + runId + " disimpan sebagai DRAF. Belum aktif di runtime; wajib diuji dan disetujui Owner terlebih dahulu." });
       }
       if (body.action === "approve_apply_skill") {
         if (body.confirm !== "APPROVE_ONE_SKILL") return res.status(400).json({ error: "Konfirmasi persetujuan tidak valid." });

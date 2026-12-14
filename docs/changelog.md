@@ -51,3 +51,13 @@ Permintaan Owner: hapus menu yang dinilai kurang baik.
 - AI Director: bila instruksi menyebut apk/aab/android, status pipeline APK nyata dari sistem disisipkan ke konteks agen agar laporan berdasar fakta, bukan "tidak ada artefak".
 - `sw.js` cache dinaikkan ke n77-v4.
 - Laporan akhir AI Director untuk instruksi apk/aab/android selalu diawali blok "FAKTA SISTEM — STATUS APK" yang ditulis sistem (bukan model), berisi versi, SHA-256, status build, dan cara unduh; model dilarang menyatakan APK tidak ada bila fakta itu tersedia.
+
+
+## 0.8.0 — Agent Evidence & Execution Quality (Preview candidate)
+- Researcher upgraded from 3-query pilot to 20 bilingual query attempts, up to 10 read sources, source-domain coverage, and explicit tool-failure metrics.
+- All 13 specialists receive a substantive output contract: findings, role-specific analysis, operational artifact, risk controls, KPIs, test cases, and missing-data requirements. Agents must not stop at “belum tersedia”.
+- Researcher evidence is shared with downstream agents in the same run when relevant.
+- AI Auditor now has deterministic gates for 13 substantive outputs, 20 Researcher query attempts, 10 read sources, and source-domain diversity; model approval alone cannot override failed gates.
+- Saving a run to the Skill Team Report now creates a draft only. It is not marked approved or applied until tests pass and the Owner explicitly approves it.
+- Existing UI, 13-agent roster, Neon data, history, applied skills, free-only provider failover, and 07:00 WITA daily-learning schedule are preserved.
+- Preview candidate only; no Production deployment or database migration is performed by this branch.
