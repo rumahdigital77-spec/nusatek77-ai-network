@@ -372,12 +372,12 @@ async function createRun(sql,instruction,documentIds=[],transientContext="",mode
   return loadRun(sql,run.id);
 }
 async function auditRun(sql,id,instruction,items) {
-  const auditInput=items.map(x=>"### "+(x.agent_name||x.agent_slug)+" ["+(x.agent_slug||"unknown")+"]\\n"+String(x.result||x.error||"").slice(0,5000)).join("\\n\\n");
+  const auditInput=items.map(x=>"### "+(x.agent_name||x.agent_slug)+" ["+(x.agent_slug||"unknown")+"]\n"+String(x.result||x.error||"").slice(0,5000)).join("\n\n");
   let result="",status="failed";
   try {
     result=await modelCall(
       "Anda adalah AI Auditor NUSATEK 77. Wajib audit setiap run sebelum laporan Owner. Periksa klaim tanpa bukti, angka internal yang tidak tersedia, sumber tanpa tautan/tanggal, konflik, privasi, keamanan, dan kesimpulan berlebihan. Jangan menganggap klaim benar hanya karena model menyatakannya. Balas JSON valid saja dengan decision pass|needs_revision|blocked, blockers, warnings, checks. Pass hanya jika tidak ada blocker kritis; jika bukti tidak cukup pilih needs_revision.",
-      "Instruksi Owner: "+instruction+"\\n\\nHasil agen untuk diaudit:\\n"+auditInput,650
+      "Instruksi Owner: "+instruction+"\n\nHasil agen untuk diaudit:\n"+auditInput,650
     );
     status="needs_revision";
     try { const parsed=JSON.parse(extractJsonObject(result)); if(parsed.decision==="blocked")status="blocked"; else if(parsed.decision==="pass"&&Array.isArray(parsed.blockers)&&parsed.blockers.length===0)status="passed"; } catch {}
