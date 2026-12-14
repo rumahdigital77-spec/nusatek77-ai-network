@@ -438,6 +438,7 @@ async function auditRun(sql,id,instruction,items) {
     status="needs_revision";
     result="GERBANG KUALITAS OTOMATIS — GAGAL:\n- "+blockers.join("\n- ")+"\n\nPenilaian AI Auditor:\n"+result;
   }
+  if(upgrade) result += "\\n\\n## Bukti uji skenario independen AI Auditor\\n"+JSON.stringify(scenarioTest).slice(0,12000);
   await sql`INSERT INTO director_run_audits(run_id,status,result) VALUES (${String(id)},${status},${result}) ON CONFLICT(run_id) DO UPDATE SET status=EXCLUDED.status,result=EXCLUDED.result,updated_at=now()`;
   return {status,result};
 }
