@@ -69,6 +69,8 @@ jobs:
           const vercel = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
           const status = fs.readFileSync('api/status.js', 'utf8');
           const learning = fs.readFileSync('api/daily-learning.js', 'utf8');
+          const director = fs.readFileSync('api/director.js', 'utf8');
+          const skills = fs.readFileSync('api/skill-reports.js', 'utf8');
           if (pkg.version !== '0.7.0') throw new Error('package.json version must be 0.7.0');
           if (!status.includes('version: "0.7.0"')) throw new Error('Runtime version endpoint is out of sync');
           const cron = vercel.crons?.find(item => item.path === '/api/daily-learning');
