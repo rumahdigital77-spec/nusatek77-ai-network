@@ -165,6 +165,7 @@ export default async function handler(req, res) {
       if (!sameOrigin(req)) return res.status(403).json({ error: "Permintaan harus berasal dari situs NUSATEK." });
       const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
       if (body.action === "delete_skill_report" || body.action === "delete_skill_reports_by_date") {
+        return res.status(409).json({ error: "Arsip skill bersifat permanen. Upgrade membuat versi baru; versi lama dan riwayat tim tidak dapat dihapus." });
         if (body.confirm !== "DELETE_SKILL_REPORTS") return res.status(400).json({ error: "Konfirmasi penghapusan tidak valid." });
         let removed;
         if (body.action === "delete_skill_report") {
@@ -214,6 +215,26 @@ export default async function handler(req, res) {
         }
         await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details) VALUES ('owner','save_run_to_memory',${date},${saved.length},${JSON.stringify(saved)}::jsonb)`;
         return res.status(200).json({ success: true, saved: saved.length, version, message: saved.length + " agen: artefak Run #" + runId + " disimpan sebagai DRAF. Belum aktif di runtime; wajib diuji dan disetujui Owner terlebih dahulu." });
+      }
+      if (body.action === "test_skill") {
+        const id = String(body.id || "");
+        if (!/^\\d+$/.test(id)) return res.status(400).json({ error: "ID laporan tidak valid." });
+        const [row] = await sql`SELECT id,agent_name,skill_name,version,artifact_content FROM agent_skill_reports WHERE id=${id}`;
+        if (!row || !String(row.artifact_content || "").trim()) return res.status(404).json({ error: "Artefak skill tidak ditemukan." });
+        const hash = createHash("sha256").update(String(row.artifact_content)).digest("hex");
+        let evidence = { mode: "independent_scenario_simulation", overall: "failed", cases: [], artifactHash: hash };
+        try {
+          const prompt = "Anda AI Auditor independen. Jalankan tepat 3 simulasi skenario konkret dengan mengikuti artefak skill. Untuk tiap skenario berikan scenario, input, actions (langkah yang benar-benar Anda lakukan), expected, observed (hasil aktual simulasi), dan verdict passed/failed. Jika skill tidak cukup untuk menyelesaikan skenario, gagal. Balas JSON valid: {cases:[{scenario,input,actions,expected,observed,verdict}],overall:passed|failed}."; 
+          const raw = await modelCall(prompt, "Agen: "+row.agent_name+"; Skill: "+row.skill_name+" "+row.version+"\\nArtefak:\\n"+String(row.artifact_content).slice(0,10000)+"\\nLaksanakan 3 skenario dan nilai hasil aktualnya.", 1200);
+          const parsed = JSON.parse(String(raw).replace(/^```(?:json)?/i,"").replace(/```$/,"").trim());
+          const cases = Array.isArray(parsed.cases) ? parsed.cases : [];
+          const valid = cases.length===3 && cases.every(c=>c && c.scenario && c.input && c.actions && c.expected && c.observed && (c.verdict==="passed" || c.verdict==="failed"));
+          const passed = valid && parsed.overall==="passed" && cases.every(c=>c.verdict==="passed");
+          evidence = { mode: "independent_scenario_simulation", overall: passed ? "passed" : "failed", cases, artifactHash: hash, executedAt: new Date().toISOString(), evaluator: "independent AI Auditor call" };
+        } catch (error) { evidence.error = String(error?.message || error).slice(0,300); evidence.executedAt = new Date().toISOString(); }
+        const status = evidence.overall === "passed" ? "passed" : "failed";
+        await sql`UPDATE agent_skill_reports SET test_status=${status},artifact_hash=${hash},test_evidence=${JSON.stringify(evidence)}::jsonb,updated_at=now() WHERE id=${id}`;
+        return res.status(200).json({ success: true, test_status: status, evidence, message: status==="passed" ? "Uji tiga skenario independen lulus." : "Uji gagal. Perbaiki dengan versi baru; versi lama tetap tersimpan." });
       }
       if (body.action === "approve_apply_skill") {
         if (body.confirm !== "APPROVE_ONE_SKILL") return res.status(400).json({ error: "Konfirmasi persetujuan tidak valid." });
