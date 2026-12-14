@@ -537,7 +537,7 @@ export default async function handler(req,res) {
         await sql`DELETE FROM agent_messages WHERE run_id=${String(item.id)}`;
         await sql`DELETE FROM director_runs WHERE id=${String(item.id)}`;
       }
-      const runs=await sql`SELECT id,instruction,status,run_mode,model_id,report,error,saved_at,created_at,updated_at FROM director_runs ORDER BY created_at DESC LIMIT 100`;
+      const runs=await sql`SELECT id,instruction,status,run_mode,(SELECT status FROM director_run_audits WHERE run_id=director_runs.id) AS audit_status,model_id,report,error,saved_at,created_at,updated_at FROM director_runs ORDER BY created_at DESC LIMIT 100`;
       return res.status(200).json({runs,model:MODEL,modelFreeUntil:"2026-12-15",emergencyStop:await isStopped(sql)});
     }
     const body=bodyOf(req);
