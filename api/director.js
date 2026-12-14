@@ -397,6 +397,26 @@ async function auditRun(sql,id,instruction,items) {
   }
   const sourceContext=sourceRows.map((s,i)=>"[S"+(i+1)+"] "+s.title+" | "+s.publisher+" | "+(s.published_at||"tanggal tidak tersedia")+" | "+s.url+"\n"+String(s.summary||"").slice(0,500)).join("\n");
   const auditInput=items.map(x=>"### "+(x.agent_name||x.agent_slug)+" ["+(x.agent_slug||"unknown")+"] status="+x.status+"\n"+String(x.result||x.error||"HASIL KOSONG").slice(0,4500)).join("\n\n");
+  let scenarioTest={status:upgrade?"failed":"not_required",agents:[],error:null};
+  if(upgrade && completed.length===13) {
+    try {
+      const rawTests=await modelCall(
+        "Anda AI Auditor independen NUSATEK 77. Jangan menilai dari panjang atau kerapian laporan. Uji kegunaan setiap artefak dengan menjalankan satu skenario kerja konkret per agen. Ikuti langkah pada artefak, hasilkan observed output sendiri, bandingkan dengan expected, lalu beri verdict. Balas JSON valid: {\\"agents\\":[{\\"agentSlug\\":string,\\"scenario\\":string,\\"input\\":string,\\"actions\\":string,\\"expected\\":string,\\"observed\\":string,\\"verdict\\":\\"passed\\"|\\"failed\\"}]}. Satu item untuk masing-masing dari 13 slug; jangan mengarang hasil uji eksternal atau mengaku menjalankan kode/build.",
+        "Jalankan uji skenario berikut untuk setiap hasil agen.\n\n"+items.map(x=>"### "+x.agent_slug+"\n"+String(x.result||"").slice(0,2600)).join("\n\n"),
+        1800
+      );
+      const parsedTests=JSON.parse(extractJsonObject(rawTests));
+      const tests=Array.isArray(parsedTests.agents)?parsedTests.agents:[];
+      const bySlug=new Map(tests.map(x=>[x.agentSlug,x]));
+      const valid=tests.length===13 && items.every(x=>{const t=bySlug.get(x.agent_slug);return t&&t.scenario&&t.input&&t.actions&&t.expected&&t.observed&&t.verdict==="passed";});
+      scenarioTest={status:valid?"passed":"failed",agents:tests};
+      if(!valid) blockers.push("Uji skenario independen AI Auditor tidak lulus untuk seluruh 13 agen; setiap hasil wajib memiliki input, tindakan uji, expected, observed, dan verdict passed.");
+    } catch(error) {
+      scenarioTest={status:"failed",agents:[],error:String(error?.message||error).slice(0,300)};
+      blockers.push("Uji skenario independen AI Auditor gagal dijalankan atau hasilnya tidak valid: "+scenarioTest.error);
+    }
+  } else if(upgrade) { blockers.push("Uji aktual tidak dapat dijalankan karena hasil substantif 13/13 agen belum tersedia."); }
+  const auditInputWithTests=auditInput+"\\n\\nHASIL UJI SKENARIO INDEPENDEN AI AUDITOR (bukan pernyataan agen):\\n"+JSON.stringify(scenarioTest).slice(0,12000);
   let result="",status="failed";
   try {
     result=await modelCall(
