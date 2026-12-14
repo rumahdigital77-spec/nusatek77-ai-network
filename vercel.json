@@ -43,11 +43,14 @@
   "crons": [
     {
       "path": "/api/daily-learning",
-      "schedule": "0 18 * * *"
+      "schedule": "0 23 * * *"
     }
   ],
   "functions": {
     "api/daily-learning.js": {
+      "maxDuration": 60
+    },
+    "api/director.js": {
       "maxDuration": 60
     }
   }

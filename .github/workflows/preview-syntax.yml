@@ -5,6 +5,7 @@ on:
       - main
       - feature/ai-director-execution
       - fix/daily-learning-main
+      - release/v0.7.0-research-auditor
   pull_request:
     branches:
       - main
@@ -19,6 +20,7 @@ jobs:
       - name: Check serverless API syntax
         run: |
           node --check api/director.js
+          node --check lib/research-tools.js
           node --check api/free-agents.js
           node --check api/daily-learning.js
           node --check api/skill-reports.js
@@ -58,3 +60,27 @@ jobs:
           scripts.forEach((match, i) => fs.writeFileSync('/tmp/nusatek-inline-' + i + '.js', match[1]));
           NODE
           for file in /tmp/nusatek-inline-*.js; do node --check "$file"; done
+
+      - name: Verify release version and 07:00 WITA learning schedule
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const vercel = JSON.parse(fs.readFileSync('vercel.json', 'utf8'));
+          const status = fs.readFileSync('api/status.js', 'utf8');
+          const learning = fs.readFileSync('api/daily-learning.js', 'utf8');
+          const director = fs.readFileSync('api/director.js', 'utf8');
+          const skills = fs.readFileSync('api/skill-reports.js', 'utf8');
+          if (pkg.version !== '0.7.0') throw new Error('package.json version must be 0.7.0');
+          if (!status.includes('version: "0.7.0"')) throw new Error('Runtime version endpoint is out of sync');
+          const cron = vercel.crons?.find(item => item.path === '/api/daily-learning');
+          if (cron?.schedule !== '0 23 * * *') throw new Error('Daily learning must run at 07:00 Asia/Makassar (23:00 UTC)');
+          if (!learning.includes('07:00 Asia/Makassar (23:00 UTC daily)')) throw new Error('Diagnostic schedule label is out of sync');
+          if (!learning.includes('belum diuji dan belum diterapkan')) throw new Error('Daily learning must keep draft-only status explicit');
+          const research = fs.readFileSync('lib/research-tools.js', 'utf8');
+          if (!director.includes('runResearchPilot') || !research.includes('export async function runResearchPilot')) throw new Error('Researcher web tools are not wired');
+          if (!director.includes('async function auditRun') || !director.includes('director_run_audits')) throw new Error('Mandatory AI Auditor gate is missing');
+          if (!director.includes('body.action==="approve-execute"') || !director.includes('run_mode===\'plan\'')) throw new Error('Plan/execute approval gate is missing');
+          if (!skills.includes('audit_status !== "passed"')) throw new Error('Agent memory must require a passed Auditor status');
+          console.log('Release 0.7.0: roster, schedule, Researcher tools, Auditor gate, and Owner execution approval verified.');
+          NODE

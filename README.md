@@ -5,10 +5,19 @@ Pusat kendali multi-agent NUSATEK 77. Owner adalah administrator dan pemegang pe
 ## Status implementasi pada branch Preview
 - Owner Control Center mempertahankan desain utama. Dashboard lama masih memuat sebagian angka contoh dan belum boleh dipakai sebagai laporan keuangan aktual.
 - Neon PostgreSQL menyimpan registry 13 agen, task Free Agent Mode, kontrol Emergency Stop, audit, run AI Director, penugasan, hasil, dan pesan antaragen.
-- `/api/director` menjalankan AI Director: merencanakan delegasi, menjalankan peran agen terpilih melalui model bersama, menyatukan hasil, dan menyimpan laporan di Neon.
+- `/api/director` menyediakan mode rencana (tidak menjalankan agen sebelum persetujuan Owner) dan mode eksekusi; setiap run wajib melewati AI Auditor sebelum laporan final.
+- AI Researcher pilot memakai pencarian web dan pembaca halaman publik dengan pemeriksaan HTTPS/IP publik, batas waktu/ukuran, dan pencatatan sumber ke Neon. Pilot saat ini dibatasi 3 query dan maksimal 5 halaman; target 20 query/10 sumber belum diklaim.
+- Roster spesialis resmi: Executive Analyst, Researcher, Business Analyst, Finance, Developer, Marketing, Sales, Operations, HR, Legal, Customer Service, Data Analyst, Android App Builder. AI Auditor adalah layanan kontrol lintas-agen, bukan agen spesialis ke-14; Security juga kontrol lintas-agen.
 - Tiga belas agen adalah 13 peran spesialis yang memakai satu model bersama, bukan 13 langganan/model terpisah. Peran tambahan: AI Android App Builder.
 - Owner token diwajibkan pada server. Token browser hanya disimpan di sessionStorage untuk sesi tab.
 - Perubahan ini berada di branch Preview; Production/main belum diubah.
+
+## Riset, audit, dan mode kerja
+
+- Researcher pilot menyimpan metadata sumber (judul, penerbit, tanggal bila tersedia, URL, ringkasan) pada `director_research_sources`.
+- Setiap laporan akhir wajib memiliki catatan `director_run_audits`. Kegagalan auditor menghentikan finalisasi.
+- Hasil run hanya dapat diajukan ke memori jika run selesai dan audit berstatus `passed`; skill individual hanya dapat diterapkan jika `test_status=passed`.
+- Mode `plan` menyimpan rencana saja. Eksekusi memerlukan tindakan persetujuan Owner pada Command Center.
 
 ## Model dan biaya
 - Router Preview mencoba provider gratis berurutan: Groq Free → Google Gemini Free → OpenRouter Free.

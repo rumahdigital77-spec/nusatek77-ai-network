@@ -46,6 +46,11 @@ function toDateOnly(value) {
 }
 
 async function ensureSchema(sql) {
+  await sql`CREATE TABLE IF NOT EXISTS director_run_audits (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, run_id bigint NOT NULL UNIQUE,
+    status text NOT NULL DEFAULT 'needs_revision', result text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
+  )`;
   await sql`CREATE TABLE IF NOT EXISTS agent_skill_reports (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     report_date date NOT NULL,
@@ -166,8 +171,9 @@ export default async function handler(req, res) {
         if (body.confirm !== "SAVE_RUN_TO_AGENT_MEMORY") return res.status(400).json({ error: "Konfirmasi penyimpanan memori tidak valid." });
         const runId = String(body.runId || "");
         if (!/^\d+$/.test(runId)) return res.status(400).json({ error: "runId tidak valid." });
-        const [run] = await sql`SELECT id,instruction,status FROM director_runs WHERE id=${runId}`;
+        const [run] = await sql`SELECT r.id,r.instruction,r.status,a.status AS audit_status FROM director_runs r LEFT JOIN director_run_audits a ON a.run_id=r.id WHERE r.id=${runId}`;
         if (!run) return res.status(404).json({ error: "Run AI Director tidak ditemukan." });
+        if (run.status !== "completed" || run.audit_status !== "passed") return res.status(409).json({ error: "Hasil belum boleh disimpan ke memori: run harus selesai dan AI Auditor harus memberi keputusan passed. Persetujuan Owner saja tidak menggantikan audit." });
         const steps = await sql`SELECT s.agent_slug,a.name AS agent_name,s.result FROM director_run_steps s
           JOIN agent_registry a ON a.slug=s.agent_slug
           WHERE s.run_id=${runId} AND s.status='completed' AND COALESCE(s.result,'')<>'' ORDER BY s.id`;
@@ -200,11 +206,11 @@ export default async function handler(req, res) {
         if (body.confirm !== "APPROVE_ONE_SKILL") return res.status(400).json({ error: "Konfirmasi persetujuan tidak valid." });
         const id = String(body.id || "");
         if (!/^\d+$/.test(id)) return res.status(400).json({ error: "ID laporan tidak valid." });
-        const [row] = await sql`SELECT id,report_date,agent_slug,agent_name,skill_name,version,artifact_content,learning_status,artifact_status,storage_status
+        const [row] = await sql`SELECT id,report_date,agent_slug,agent_name,skill_name,version,artifact_content,learning_status,artifact_status,storage_status,test_status
           FROM agent_skill_reports WHERE id=${id}`;
         if (!row) return res.status(404).json({ error: "Laporan tidak ditemukan." });
-        if (row.learning_status !== "completed" || row.artifact_status !== "created" || !String(row.artifact_content || "").trim()) {
-          return res.status(409).json({ error: "Artefak belum lengkap, tidak dapat diterapkan." });
+        if (row.learning_status !== "completed" || row.artifact_status !== "created" || row.test_status !== "passed" || !String(row.artifact_content || "").trim()) {
+          return res.status(409).json({ error: "Artefak belum lengkap atau belum lulus uji otomatis, tidak dapat diterapkan." });
         }
         const reportDate = toDateOnly(row.report_date);
         await sql`UPDATE agent_skill_reports SET approval_status='approved_by_owner',application_status='applied_to_agent_runtime',updated_at=now() WHERE id=${id}`;
