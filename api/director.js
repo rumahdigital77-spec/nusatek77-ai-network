@@ -458,10 +458,11 @@ async function processRun(sql,id) {
     const partial = await sql`SELECT a.name AS agent_name,s.agent_slug,s.status,s.result,s.error
       FROM director_run_steps s LEFT JOIN agent_registry a ON a.slug=s.agent_slug
       WHERE s.run_id=${String(id)} ORDER BY s.id`;
+    const partialAudit=await auditRun(sql,id,run.instruction,partial);
     const sections = partial.map(x => x.status==='completed'
       ? "## "+(x.agent_name||x.agent_slug)+"\n"+(x.result||"Hasil kosong.")
       : "## "+(x.agent_name||x.agent_slug)+" — GAGAL\n"+(x.error||"Tidak ada hasil yang tersimpan."));
-    const report = "LAPORAN PARSIAL — satu atau lebih agen tidak berhasil setelah percobaan ulang yang diizinkan.\n\nInstruksi Owner: "+run.instruction+"\n\n"+sections.join("\n\n")+"\n\nStatus: sebagian hasil tersedia. Agen gagal harus diperiksa dan dijalankan ulang setelah penyebabnya diperbaiki.";
+    const report = "LAPORAN PARSIAL — satu atau lebih agen tidak berhasil setelah percobaan ulang yang diizinkan.\n\nAI Auditor: "+partialAudit.status+"\n"+partialAudit.result+"\n\nInstruksi Owner: "+run.instruction+"\n\n"+sections.join("\n\n")+"\n\nStatus: sebagian hasil tersedia. Agen gagal harus diperiksa dan dijalankan ulang setelah penyebabnya diperbaiki.";
     await sql`UPDATE director_runs SET status='failed',report=${report},error='Satu atau lebih agen gagal; laporan parsial disimpan.',updated_at=now() WHERE id=${String(id)} AND status='running'`;
     await sql`INSERT INTO agent_audit_events(actor,action,detail)
       VALUES ('ai-director','director-run-partial',${"Laporan parsial run #"+id+" disimpan; konteks dan riwayat dipertahankan."})`;
