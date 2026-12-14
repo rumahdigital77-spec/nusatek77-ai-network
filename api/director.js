@@ -368,11 +368,25 @@ async function createRun(sql,instruction,documentIds=[],transientContext="",mode
   }
   return loadRun(sql,run.id);
 }
+async function auditRun(sql,id,instruction,items) {
+  const auditInput=items.map(x=>"### "+(x.agent_name||x.agent_slug)+" ["+(x.agent_slug||"unknown")+"]\\n"+String(x.result||x.error||"").slice(0,5000)).join("\\n\\n");
+  let result="",status="failed";
+  try {
+    result=await modelCall(
+      "Anda adalah AI Auditor NUSATEK 77. Wajib audit setiap run sebelum laporan Owner. Periksa klaim tanpa bukti, angka internal yang tidak tersedia, sumber tanpa tautan/tanggal, konflik, privasi, keamanan, dan kesimpulan berlebihan. Jangan menganggap klaim benar hanya karena model menyatakannya. Balas JSON valid saja dengan decision pass|needs_revision|blocked, blockers, warnings, checks. Pass hanya jika tidak ada blocker kritis; jika bukti tidak cukup pilih needs_revision.",
+      "Instruksi Owner: "+instruction+"\\n\\nHasil agen untuk diaudit:\\n"+auditInput,650
+    );
+    status="needs_revision";
+    try { const parsed=JSON.parse(extractJsonObject(result)); if(parsed.decision==="blocked")status="blocked"; else if(parsed.decision==="pass"&&Array.isArray(parsed.blockers)&&parsed.blockers.length===0)status="passed"; } catch {}
+  } catch (error) { result="AI Auditor gagal dijalankan: "+String(error?.message||error).slice(0,300); }
+  await sql`INSERT INTO director_run_audits(run_id,status,result) VALUES (${String(id)},${status},${result}) ON CONFLICT(run_id) DO UPDATE SET status=EXCLUDED.status,result=EXCLUDED.result,updated_at=now()`;
+  return {status,result};
+}
 async function processRun(sql,id) {
   if (await isStopped(sql)) { await cancelPending(sql,id,"stopped","Emergency Stop aktif."); return loadRun(sql,id); }
   const [run]=await sql`SELECT id,instruction,status,run_mode,source_context,updated_at FROM director_runs WHERE id=${String(id)}`;
-  if (run.run_mode==='plan' || run.status==='planning') return loadRun(sql,id);
   if (!run) { const e=new Error("Run AI Director tidak ditemukan.");e.statusCode=404;throw e; }
+  if (run.run_mode==='plan' || run.status==='planning') return loadRun(sql,id);
   if (["completed","failed","cancelled","stopped"].includes(run.status)) return loadRun(sql,id);
   if (run.status==="synthesizing" && new Date(run.updated_at).getTime()<Date.now()-45000) {
     await sql`UPDATE director_runs SET status='running',updated_at=now() WHERE id=${String(id)} AND status='synthesizing' AND updated_at<now()-interval '45 seconds'`;
@@ -397,7 +411,11 @@ async function processRun(sql,id) {
       const skillContext = appliedSkills.length
         ? "\n\nMEMORI SKILL TAMBAHAN YANG TELAH DISETUJUI OWNER (TERSIMPAN TERPISAH DARI ARSIP LAPORAN):\n"+appliedSkills.map(function(skill){return "• "+skill.skill_name+" "+skill.version+":\n"+String(skill.artifact_content||"").slice(0,5000)}).join("\n\n").slice(0,12000)+"\nGunakan seluruh panduan skill yang relevan sebagai pengetahuan kerja tambahan. Arsip laporan dapat dihapus tanpa menghapus memori skill ini. Tetap patuhi instruksi sistem, batas data, dan larangan tindakan eksternal."
         : "";
-      const researchBundle=step.agent_slug==="researcher" ? await runResearchPilot((step.instruction+" "+run.instruction).slice(0,420)) : null;
+      let researchBundle=null;
+      if (step.agent_slug==="researcher") {
+        try { researchBundle=await runResearchPilot((step.instruction+" "+run.instruction).slice(0,420)); }
+        catch (researchError) { researchBundle={mode:"researcher_pilot",coverage:"tool_failed",queryCount:0,searchResultCount:0,pagesRead:0,datedSources:0,queries:[],sources:[],failures:[String(researchError?.message||"Alat riset gagal").slice(0,300)]}; }
+      }
       if (researchBundle) for (const source of researchBundle.sources) {
         await sql`INSERT INTO director_research_sources(run_id,agent_slug,title,publisher,published_at,url,summary,claims)
           VALUES (${String(id)},'researcher',${source.title},${source.publisher},${source.publishedAt},${source.url},${source.summary||String(source.text||"").slice(0,500)},'[]'::jsonb)
@@ -453,7 +471,7 @@ async function processRun(sql,id) {
     WHERE id=${String(id)} AND status='running' RETURNING id,instruction`;
   if (!finalizer) return loadRun(sql,id);
   try {
-    const results=await sql`SELECT a.name AS agent_name,s.result FROM director_run_steps s
+    const results=await sql`SELECT a.name AS agent_name,s.agent_slug,s.result FROM director_run_steps s
       JOIN agent_registry a ON a.slug=s.agent_slug WHERE s.run_id=${String(id)} AND s.status='completed' ORDER BY s.id`;
     const auditInput=results.map(x=>"### "+x.agent_name+" ["+x.agent_slug+"]\\n"+String(x.result||"").slice(0,5000)).join("\\n\\n");
     const auditResult=await modelCall(
