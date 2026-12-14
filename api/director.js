@@ -592,7 +592,7 @@ async function processRun(sql,id) {
       JOIN agent_registry a ON a.slug=s.agent_slug WHERE s.run_id=${String(id)} ORDER BY s.id`;
     const audit=await auditRun(sql,id,finalizer.instruction,results);
     const auditStatus=audit.status,auditResult=audit.result;
-    const quantumSourceRows=await sql\`SELECT title,publisher,published_at,url,summary FROM director_research_sources WHERE run_id=\${String(id)} ORDER BY id\`;
+    const quantumSourceRows=await sql`SELECT title,publisher,published_at,url,summary FROM director_research_sources WHERE run_id=${String(id)} ORDER BY id`;
     const quantumQuality=evaluateAgentResults(results,quantumSourceRows);
     let quantumScenarios={status:"needs_review",scenarios:[],selected:null,note:"Simulasi skenario belum berhasil divalidasi."};
     try {
@@ -600,7 +600,7 @@ async function processRun(sql,id) {
       const sourceUrls=quantumSourceRows.map(source=>source.url).filter(Boolean);
       const scenarioRaw=await modelCall(
         "Anda adalah simulator skenario Quantum Intelligence Engine NUSATEK 77. Buat tepat tiga simulasi: best, worst, realistic. Ini HIPOTESIS, bukan fakta/prediksi pasti. Gunakan hanya temuan hasil agen. Jangan mengarang data/sumber/aktivitas eksternal. Tiap skenario wajib memiliki kind, title, outcome, trigger, assumptions (minimal 1), risks (minimal 1), mitigations (minimal 1), evidenceAgentSlugs (hanya slug agen dengan hasil substantif), sourceUrls (hanya URL dari daftar sumber run; boleh kosong). JSON: {\"scenarios\":[{\"kind\":\"best|worst|realistic\",\"title\":\"...\",\"outcome\":\"...\",\"trigger\":\"...\",\"assumptions\":[\"...\"],\"risks\":[\"...\"],\"mitigations\":[\"...\"],\"evidenceAgentSlugs\":[\"slug\"],\"sourceUrls\":[\"url\"]}]}.",
-        "Instruksi Owner:\\n"+finalizer.instruction+"\\n\\nSlug agen yang boleh dirujuk: "+JSON.stringify(eligibleAgents)+"\\nURL sumber yang benar-benar tersimpan: "+JSON.stringify(sourceUrls)+"\\n\\nHasil agen:\\n"+results.map(x=>"### "+x.agent_slug+" ["+x.status+"]\\n"+String(x.result||"").slice(0,1800)).join("\\n\\n"),
+        "Instruksi Owner:\n"+finalizer.instruction+"\n\nSlug agen yang boleh dirujuk: "+JSON.stringify(eligibleAgents)+"\nURL sumber yang benar-benar tersimpan: "+JSON.stringify(sourceUrls)+"\n\nHasil agen:\n"+results.map(x=>"### "+x.agent_slug+" ["+x.status+"]\n"+String(x.result||"").slice(0,1800)).join("\n\n"),
         1500
       );
       quantumScenarios=validateAndRankScenarios(JSON.parse(extractJsonObject(scenarioRaw)),{agentSlugs:eligibleAgents,sourceUrls});
@@ -608,8 +608,8 @@ async function processRun(sql,id) {
       quantumScenarios={status:"needs_review",scenarios:[],selected:null,note:"Simulasi Quantum v3 belum lolos validasi: "+String(quantumError?.message||quantumError).slice(0,240)};
     }
     const quantumStatus=quantumQuality.failed===0 && quantumScenarios.status==="passed" ? "passed" : "needs_review";
-    await sql\`INSERT INTO agent_audit_events(actor,action,detail)
-      VALUES ('quantum-engine-v3','quantum-analysis-completed',\${JSON.stringify({runId:String(id),status:quantumStatus,quality:{total:quantumQuality.total,passed:quantumQuality.passed,failed:quantumQuality.failed,evidenceLinkedAgents:quantumQuality.evidenceLinkedAgents,averageScore:quantumQuality.averageScore},scenarios:quantumScenarios.scenarios,selected:quantumScenarios.selected?.kind||null,note:quantumScenarios.note})})\`;
+    await sql`INSERT INTO agent_audit_events(actor,action,detail)
+      VALUES ('quantum-engine-v3','quantum-analysis-completed',${JSON.stringify({runId:String(id),status:quantumStatus,quality:{total:quantumQuality.total,passed:quantumQuality.passed,failed:quantumQuality.failed,evidenceLinkedAgents:quantumQuality.evidenceLinkedAgents,averageScore:quantumQuality.averageScore},scenarios:quantumScenarios.scenarios,selected:quantumScenarios.selected?.kind||null,note:quantumScenarios.note})})`;
     const apkFacts=/\b(apk|aab|android)\b/i.test(String(finalizer.instruction||""))?await apkStatusText().catch(()=>""):"";
     let report=await modelCall(
       "Anda adalah AI Director NUSATEK 77 dan penanggung jawab akurasi laporan Owner. Gunakan hanya instruksi Owner dan hasil agen pada run ini sebagai bukti. Jangan mengarang fakta, angka, tanggal, status, uji, persetujuan, penerapan skill, koneksi database, aktivitas scheduler, atau hasil deployment. Bedakan secara tegas: FAKTA TERVERIFIKASI (ada bukti eksplisit dalam hasil run), LAPORAN SEBELUMNYA (hanya disebut sebagai riwayat dan belum diverifikasi ulang), ANALISIS, ASUMSI, dan BELUM TERSEDIA. Jangan mengubah laporan atau artefak terdahulu, dan jangan menyatakan memori/skill diterapkan hanya karena dokumen dibuat. Status skill hanya boleh disebut APPLIED jika hasil run memuat bukti eksplisit persetujuan Owner dan penerapan ke runtime; jika tidak, tulis PENDING/UNVERIFIED. Status pengujian hanya PASSED jika hasil memuat langkah uji, hasil aktual, dan bukti; jika tidak, tulis NOT TESTED atau UNVERIFIED. Jangan menyatakan semua agen aktif/berhasil jika tidak ada hasil masing-masing agen pada run ini. Untuk Android, jangan menyatakan APK/AAB berhasil dibuat tanpa artefak build dan hasil pemeriksaan yang eksplisit. Jangan menyimpulkan fitur website sudah aktif hanya dari rekomendasi atau kode yang belum diuji/deploy. Jangan membuat estimasi anggaran, persentase, level kemampuan, atau timeline yang tidak didukung sumber. Jika bukti tidak cukup, nyatakan keterbatasan dengan jelas. Gunakan bahasa Indonesia yang langsung, objektif, dan dapat diaudit.",
