@@ -1,8 +1,14 @@
 import { neon } from "@neondatabase/serverless";
+import socialHandler from "../lib/social.js";
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
+  if (req.query?.mode === "social") return socialHandler(req, res);
+  if (req.query?.mode === "version") {
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    return res.status(200).json({ version: "0.5.0", commit: String(process.env.VERCEL_GIT_COMMIT_SHA || "local").slice(0, 7), environment: process.env.VERCEL_ENV || "deployment" });
+  }
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
     return res.status(405).json({ ok: false, error: "Method not allowed" });
