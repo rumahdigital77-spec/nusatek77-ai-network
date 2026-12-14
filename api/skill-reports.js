@@ -1,5 +1,7 @@
 import { neon } from "@neondatabase/serverless";
 import { authorized, sameOrigin } from "../lib/owner-auth.js";
+import { createHash } from "node:crypto";
+import { modelCall } from "./director.js";
 
 const SEED_DATE = "2026-12-13";
 // Preview normally never writes. Set SKILL_REPORTS_PREVIEW_WRITE=1 in Vercel Preview to test memory saving there.
@@ -221,11 +223,11 @@ export default async function handler(req, res) {
         if (body.confirm !== "REVOKE_AGENT_MEMORY") return res.status(400).json({ error: "Konfirmasi pencabutan tidak valid." });
         const id = String(body.id || "");
         if (!/^\d+$/.test(id)) return res.status(400).json({ error: "ID memori tidak valid." });
-        const removed = await sql`DELETE FROM agent_applied_skills WHERE id=${id} RETURNING agent_slug,version,skill_name`;
+        const removed = await sql`UPDATE agent_applied_skills SET is_active=false,revoked_at=now(),updated_at=now() WHERE id=${id} AND is_active=true RETURNING agent_slug,version,skill_name`;
         if (!removed.length) return res.status(404).json({ error: "Memori tidak ditemukan atau sudah dicabut." });
         await sql`UPDATE agent_skill_reports SET approval_status='revoked_by_owner',application_status='not_applied',updated_at=now() WHERE agent_slug=${removed[0].agent_slug} AND version=${removed[0].version}`;
         await sql`INSERT INTO agent_skill_approval_audit(actor,action,report_date,applied_count,details) VALUES ('owner','revoke_memory',${makassarDate()},1,${JSON.stringify(removed)}::jsonb)`;
-        return res.status(200).json({ success: true, message: "Memori dicabut dari agen. Arsip laporan tetap ada." });
+        return res.status(200).json({ success: true, message: "Memori dinonaktifkan dari konteks aktif; artefak dan riwayat versi tetap tersimpan permanen." });
       }
       if (body.action !== "approve_apply_skill_pack" || body.confirm !== "APPROVE_ALL_SKILLS") {
         return res.status(400).json({ error: "Konfirmasi persetujuan tidak valid." });
