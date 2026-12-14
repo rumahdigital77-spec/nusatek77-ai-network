@@ -72,8 +72,8 @@ jobs:
           const learning = fs.readFileSync('api/daily-learning.js', 'utf8');
           const director = fs.readFileSync('api/director.js', 'utf8');
           const skills = fs.readFileSync('api/skill-reports.js', 'utf8');
-          if (pkg.version !== '0.8.0') throw new Error('package.json version must be 0.8.0');
-          if (!status.includes('version: "0.8.0"')) throw new Error('Runtime version endpoint is out of sync');
+          if (pkg.version !== '0.9.0') throw new Error('package.json version must be 0.9.0');
+          if (!status.includes('version: "0.9.0"')) throw new Error('Runtime version endpoint is out of sync');
           const cron = vercel.crons?.find(item => item.path === '/api/daily-learning');
           if (cron?.schedule !== '0 23 * * *') throw new Error('Daily learning must run at 07:00 Asia/Makassar (23:00 UTC)');
           if (!learning.includes('07:00 Asia/Makassar (23:00 UTC daily)')) throw new Error('Diagnostic schedule label is out of sync');
@@ -89,5 +89,5 @@ jobs:
           if (!director.includes('async function auditRun') || !director.includes('director_run_audits')) throw new Error('Mandatory AI Auditor gate is missing');
           if (!director.includes('body.action==="approve-execute"') || !director.includes('run_mode===\'plan\'')) throw new Error('Plan/execute approval gate is missing');
           if (!skills.includes('audit_status !== "passed"')) throw new Error('Agent memory must require a passed Auditor status');
-          console.log('Release 0.7.0: roster, schedule, Researcher tools, Auditor gate, and Owner execution approval verified.');
+          console.log('Release 0.9.0: skill version history, independent scenario tests, Owner approval, and preserved memory verified.');
           NODE
